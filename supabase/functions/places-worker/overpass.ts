@@ -311,8 +311,8 @@ export async function fetchOverpass(
         ),
       })
       if (!response.ok) {
-        await response.body?.cancel()
-        throw new Error(`HTTP ${response.status}`)
+        const reason = await errorText(response)
+        throw new Error(`HTTP ${response.status}${reason ? `: ${reason}` : ''}`)
       }
       const body = await response.json()
       if (
@@ -345,6 +345,24 @@ export function serverTimeoutMs(remaining: number, left: number): number {
 /** No Overpass server answered: they're busy, down or refusing us. */
 export class OverpassUnavailableError extends Error {
   override name = 'OverpassUnavailableError'
+}
+
+/**
+ * The start of an error page's text, tags and spacing removed, so that a
+ * refusal (such as overpass-api.de's HTTP 406) says why in the tile's error.
+ */
+export async function errorText(response: Response): Promise<string> {
+  try {
+    const text = await response.text()
+    return text
+      .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 200)
+  } catch {
+    return ''
+  }
 }
 
 function host(url: string): string {

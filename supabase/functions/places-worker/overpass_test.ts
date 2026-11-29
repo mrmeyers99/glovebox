@@ -18,6 +18,7 @@ import {
 } from '../_shared/places/mod.ts'
 import {
   buildQuery,
+  errorText,
   fetchOverpass,
   serverTimeoutMs,
   OVERPASS_SERVERS,
@@ -338,4 +339,27 @@ Deno.test('serverTimeoutMs keeps time back for the servers after it', () => {
   assertEquals(serverTimeoutMs(20_000, 1), 20_000)
   // Short on time: an even share, as before.
   assertEquals(serverTimeoutMs(30_000, 3), 10_000)
+})
+
+Deno.test('fetchOverpass says why a server refused', async () => {
+  const page =
+    '<html><head><style>p { x: 1 }</style></head><body><h1>Not Acceptable</h1>\n' +
+    '<p>An appropriate representation   was not found.</p></body></html>'
+  const { fetchFn } = fakeFetch({
+    'overpass-api.de': () => new Response(page, { status: 406 }),
+  })
+  const error = await assertRejects(() =>
+    fetchOverpass('q', { ...options, fetchFn, servers: [OVERPASS_SERVERS[0]] }),
+  )
+  assertStringIncludes(
+    String(error),
+    'overpass-api.de: HTTP 406: Not Acceptable An appropriate representation was not found.',
+  )
+})
+
+Deno.test('errorText is empty when the body cannot be read', async () => {
+  const response = new Response('x', { status: 502 })
+  await response.body!.cancel()
+  assertEquals(await errorText(response), '')
+  assertEquals(await errorText(new Response(null, { status: 502 })), '')
 })
