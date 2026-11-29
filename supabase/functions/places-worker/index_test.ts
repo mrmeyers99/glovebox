@@ -13,12 +13,14 @@ import {
 } from './index.ts'
 import type { ClaimedTile, StoredPlace, TileStore } from './store.ts'
 import fixture from './testdata/overpass_tile.json' with { type: 'json' }
+import campsites from './testdata/ridb_campsites.json' with { type: 'json' }
 
 Deno.env.set('CONTACT_EMAIL', 'ops@example.com')
 
 /** An in-memory queue: `due` tiles are handed out in order. */
 function memoryStore(due: string[], overrides: Partial<TileStore> = {}) {
   const stored = new Map<string, StoredPlace[]>()
+  const sources = new Map<string, readonly string[]>()
   const failed: { tileKey: string; error: string; retryAt: Date }[] = []
   const pauses: { until: Date; reason: string }[] = []
   const queue = [...due]
@@ -29,8 +31,9 @@ function memoryStore(due: string[], overrides: Partial<TileStore> = {}) {
         .map((tile_key) => ({ tile_key, attempts: 2 }))
       return Promise.resolve(tiles)
     },
-    store(tileKey, places) {
+    store(tileKey, places, placeSources) {
       stored.set(tileKey, places)
+      sources.set(tileKey, placeSources)
       return Promise.resolve(places.length)
     },
     fail(tileKey, error, retryAt) {
@@ -43,7 +46,7 @@ function memoryStore(due: string[], overrides: Partial<TileStore> = {}) {
     },
     ...overrides,
   }
-  return { store, stored, failed, pauses, queue }
+  return { store, stored, sources, failed, pauses, queue }
 }
 
 function overpass(reply: () => Response = () => Response.json(fixture)) {
@@ -264,3 +267,121 @@ Deno.test(
     assertEquals(queue, ['43.5_-98.5'])
   },
 )
+
+/** RIDB's answers for tile 43.5_-98.5: one campground OSM has, one it lacks. */
+const RIDB_FACILITIES = {
+  RECDATA: [
+    {
+      FacilityID: '501',
+      FacilityName: 'LAKE MITCHELL CAMPGROUND',
+      FacilityTypeDescription: 'Campground',
+      FacilityLatitude: 43.7402,
+      FacilityLongitude: -98.0502,
+      Reservable: true,
+      Enabled: true,
+    },
+    {
+      FacilityID: '502',
+      FacilityName: 'James River Camp',
+      FacilityTypeDescription: 'Campground',
+      FacilityLatitude: 43.6,
+      FacilityLongitude: -98.2,
+      Reservable: false,
+      Enabled: true,
+    },
+  ],
+}
+
+/** Overpass and RIDB, told apart by host. */
+function overpassAndRidb(ridb: (url: URL) => Response) {
+  const ridbRequests: URL[] = []
+  const fetchFn = ((input: string) => {
+    const url = new URL(input)
+    if (url.host !== 'ridb.recreation.gov') {
+      return Promise.resolve(Response.json(fixture))
+    }
+    ridbRequests.push(url)
+    return Promise.resolve(ridb(url))
+  }) as typeof fetch
+  return { ridbRequests, fetchFn }
+}
+
+Deno.test('merges RIDB campgrounds into the tile', async () => {
+  const { store, stored, sources } = memoryStore(['43.5_-98.5'])
+  const { ridbRequests, fetchFn } = overpassAndRidb((url) =>
+    url.pathname.endsWith('/facilities')
+      ? Response.json(RIDB_FACILITIES)
+      : url.pathname.includes('/501/')
+        ? Response.json(campsites)
+        : Response.json({ RECDATA: [] }),
+  )
+  const res = await run({ store, fetchFn, ridbApiKey: 'test-key' })
+  assertEquals(await res.json(), {
+    tiles: [{ tile_key: '43.5_-98.5', status: 'done', places: 8 }],
+  })
+  assertEquals(ridbRequests.length, 3)
+  assertEquals(sources.get('43.5_-98.5'), ['osm', 'ridb'])
+  const places = stored.get('43.5_-98.5')!
+  const mitchell = places.find((p) => p.source_id === 'node/104')!
+  assertEquals(mitchell.name, 'Lake Mitchell Campground')
+  assertEquals(
+    (mitchell.tags.ridb as { facility_id: string }).facility_id,
+    '501',
+  )
+  const amenities = mitchell.tags.amenities as CampgroundAmenities
+  assertEquals([amenities.reservation, amenities.capacity], ['yes', 2])
+  const added = places.filter((p) => p.source === 'ridb')
+  assertEquals(
+    added.map((p) => [p.source_id, p.name]),
+    [['502', 'James River Camp']],
+  )
+})
+
+Deno.test('stores OSM places alone when RIDB fails', async () => {
+  const { store, stored, sources } = memoryStore(['43.5_-98.5'])
+  const { fetchFn } = overpassAndRidb(
+    () => new Response('down', { status: 503 }),
+  )
+  const res = await run({ store, fetchFn, ridbApiKey: 'test-key' })
+  assertEquals(await res.json(), {
+    tiles: [{ tile_key: '43.5_-98.5', status: 'done', places: 7 }],
+  })
+  assertEquals(sources.get('43.5_-98.5'), ['osm'])
+  assertEquals(
+    stored.get('43.5_-98.5')!.some((p) => p.source === 'ridb'),
+    false,
+  )
+})
+
+Deno.test('skips RIDB without an API key', async () => {
+  const { store, sources } = memoryStore(['43.5_-98.5'])
+  const { ridbRequests, fetchFn } = overpassAndRidb(() =>
+    Response.json(RIDB_FACILITIES),
+  )
+  await run({ store, fetchFn, ridbApiKey: null })
+  assertEquals(ridbRequests.length, 0)
+  assertEquals(sources.get('43.5_-98.5'), ['osm'])
+})
+
+Deno.test('reads the RIDB API key from the environment', async () => {
+  Deno.env.set('RIDB_API_KEY', ' env-key ')
+  try {
+    const { store } = memoryStore(['43.5_-98.5'])
+    const keys: (string | null)[] = []
+    const fetchFn = ((input: string, init?: RequestInit) => {
+      if (new URL(input).host === 'ridb.recreation.gov') {
+        keys.push(new Headers(init?.headers).get('apikey'))
+        return Promise.resolve(Response.json({ RECDATA: [] }))
+      }
+      return Promise.resolve(Response.json(fixture))
+    }) as typeof fetch
+    await createHandler({
+      servers: ['https://overpass.example/api'],
+      store,
+      fetchFn,
+    })(cronRequest())
+    assertEquals(keys, ['env-key'])
+  } finally {
+    Deno.env.delete('RIDB_API_KEY')
+  }
+})

@@ -198,11 +198,7 @@ export function finishCampgrounds<T extends DedupedPlace<OsmPlace>>(
   places: readonly T[],
   parks: readonly ParkOutline[],
 ): T[] {
-  const placeIds = new Map<string, string>()
-  for (const place of places) {
-    placeIds.set(place.id, place.id)
-    for (const id of place.mergedIds) placeIds.set(id, place.id)
-  }
+  const placeIds = placeIdMap(places)
   const named = places.filter((p) => p.kind === 'campground' && p.name)
 
   const result: T[] = []
@@ -225,4 +221,32 @@ export function finishCampgrounds<T extends DedupedPlace<OsmPlace>>(
     })
   }
   return result
+}
+
+/**
+ * A finder for the parent of a campground found elsewhere (RIDB): the place
+ * id of its park (findPark), when that park is one of `places` (or merged
+ * into one), else null.
+ */
+export function parkParentFinder(
+  places: readonly DedupedPlace<OsmPlace>[],
+  parks: readonly ParkOutline[],
+): (point: Point) => string | null {
+  const placeIds = placeIdMap(places)
+  return (point) => {
+    const park = findPark(point, parks)
+    return (park && placeIds.get(park.id)) ?? null
+  }
+}
+
+/** Each place's id, and each id merged into it, to the place's id. */
+function placeIdMap(
+  places: readonly DedupedPlace<OsmPlace>[],
+): Map<string, string> {
+  const placeIds = new Map<string, string>()
+  for (const place of places) {
+    placeIds.set(place.id, place.id)
+    for (const id of place.mergedIds) placeIds.set(id, place.id)
+  }
+  return placeIds
 }

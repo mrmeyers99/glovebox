@@ -1,14 +1,25 @@
-# Temporary (remove before merge): RIDB isn't reachable from the dev sandbox.
-name: RIDB probe
+# Temporary (removed before merge): RIDB and Overpass aren't reachable from
+# the dev sandbox, so the corridor report for the PR runs here.
+name: RIDB corridor report
 on:
   push:
     branches: [claude/project-thread-9bedr1]
-    paths: ['.github/ridb-probe/**', '.github/workflows/ridb-probe.yml']
+    paths:
+      [
+        '.github/workflows/ridb-probe.yml',
+        'supabase/functions/places-worker/ridb*.ts',
+      ]
 jobs:
-  probe:
+  report:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: python3 .github/ridb-probe/probe.py
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno run --allow-net --allow-env places-worker/ridb_report.ts
+        working-directory: supabase/functions
         env:
           RIDB_API_KEY: ${{ secrets.RIDB_API_KEY }}
+          CONTACT_EMAIL: https://github.com/mrmeyers99/glovebox

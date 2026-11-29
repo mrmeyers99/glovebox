@@ -23,6 +23,8 @@ export interface CampgroundAmenities {
   fee_amount: string | null
   /** OSM reservation=*: 'required', 'recommended', 'yes', 'no'... */
   reservation: string | null
+  /** Where to book a site: the campground's Recreation.gov page (RIDB). */
+  reservation_url: string | null
   /** Number of pitches. */
   capacity: number | null
   website: string | null
@@ -157,6 +159,7 @@ export function parseAmenities(
     fee: paid,
     fee_amount: amount,
     reservation: text(tags.reservation)?.toLowerCase() ?? null,
+    reservation_url: null,
     capacity: capacity(tags),
     website: webUrl(tags.website, tags['contact:website'], tags.url),
     phone: text(tags.phone) ?? text(tags['contact:phone']),
