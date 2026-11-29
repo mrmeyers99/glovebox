@@ -19,6 +19,7 @@ import {
 import {
   buildQuery,
   fetchOverpass,
+  serverTimeoutMs,
   OVERPASS_SERVERS,
   OverpassUnavailableError,
   type OverpassElement,
@@ -305,7 +306,7 @@ Deno.test('fetchOverpass reports non-Error failures', async () => {
 })
 
 Deno.test(
-  'fetchOverpass gives each server a share of the time left',
+  'fetchOverpass gives the first server most of the time left',
   async () => {
     const timeouts: number[] = []
     const realTimeout = AbortSignal.timeout
@@ -320,13 +321,21 @@ Deno.test(
         fetchOverpass('q', {
           ...options,
           fetchFn,
-          deadline: 90_000,
+          deadline: 130_000,
           now: () => 0,
         }),
       )
     } finally {
       AbortSignal.timeout = realTimeout
     }
-    assertEquals(timeouts, [30_000, 45_000, 90_000])
+    assertEquals(timeouts, [90_000, 110_000, 130_000])
   },
 )
+
+Deno.test('serverTimeoutMs keeps time back for the servers after it', () => {
+  assertEquals(serverTimeoutMs(130_000, 3), 90_000)
+  assertEquals(serverTimeoutMs(40_000, 2), 20_000)
+  assertEquals(serverTimeoutMs(20_000, 1), 20_000)
+  // Short on time: an even share, as before.
+  assertEquals(serverTimeoutMs(30_000, 3), 10_000)
+})
