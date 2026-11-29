@@ -22,5 +22,5 @@ jobs:
           cd supabase/functions
           for i in 1 2 3; do
             echo "--- run $i"
-            deno run --allow-net --allow-env --allow-read ../../tmp-probe/worker_probe.ts 35.5_-81.0 35.5_-79.0 35.5_-78.5
+            deno run --config deno.json --allow-net --allow-env --allow-read ../../tmp-probe/worker_probe.ts 35.5_-81.0 35.5_-79.0 35.5_-78.5
           done
