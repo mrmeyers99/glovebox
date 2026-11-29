@@ -72,6 +72,18 @@ Deno.test('store calls store_place_tile', async () => {
     p_tile_key: '43.5_-98.5',
     p_places: [place],
     p_sources: ['osm', 'ridb'],
+    p_done: true,
+  })
+})
+
+Deno.test('store can leave the tile not done (RIDB alone)', async () => {
+  const { calls, store } = fakeClient(() => ok(1))
+  await store.store('43.5_-98.5', [place], ['ridb'], false)
+  assertEquals(calls[0].body, {
+    p_tile_key: '43.5_-98.5',
+    p_places: [place],
+    p_sources: ['ridb'],
+    p_done: false,
   })
 })
 

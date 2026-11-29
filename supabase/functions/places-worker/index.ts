@@ -22,7 +22,9 @@
 // With the RIDB_API_KEY function secret set, each tile also gets Recreation
 // .gov's federal campgrounds (ridb.ts), merged with OSM's (ridb_merge.ts).
 // When RIDB can't be asked, the tile is stored with OSM's places only and
-// keeps the RIDB campgrounds it already had.
+// keeps the RIDB campgrounds it already had. When Overpass fails but RIDB
+// answers, the RIDB campgrounds are stored on their own and the tile is
+// still marked failed, so OSM is retried (storeRidbAlone).
 import { requireServiceRole } from '../_shared/auth.ts'
 import { handle, HttpError, json } from '../_shared/http.ts'
 import { contactUserAgent } from '../_shared/user_agent.ts'
@@ -149,9 +151,9 @@ export async function fillTile(
 ): Promise<TileResult> {
   try {
     const bounds = tileBounds(tileKey)
-    const elements = await fetchOverpass(buildQuery(bounds), fetchOptions)
-    const ridb = ridbApiKey
-      ? await fetchRidbCampgrounds(bounds, {
+    // RIDB is asked at the same time as Overpass, which is slow.
+    const ridbAnswer = ridbApiKey
+      ? fetchRidbCampgrounds(bounds, {
           apiKey: ridbApiKey,
           fetchFn: fetchOptions.fetchFn,
           deadline: fetchOptions.deadline,
@@ -160,7 +162,15 @@ export async function fillTile(
           console.error(`places-worker: ${tileKey}: RIDB skipped: ${error}`)
           return null
         })
-      : null
+      : Promise.resolve(null)
+    let elements: Parameters<typeof tilePlaces>[0]
+    try {
+      elements = await fetchOverpass(buildQuery(bounds), fetchOptions)
+    } catch (error) {
+      await storeRidbAlone(tileKey, bounds, await ridbAnswer, store)
+      throw error
+    }
+    const ridb = await ridbAnswer
     const { places, matched, added } = tilePlaces(elements, bounds, ridb ?? [])
     const sources: PlaceSource[] = ridb ? ['osm', 'ridb'] : ['osm']
     const count = await store.store(tileKey, places, sources)
@@ -196,6 +206,32 @@ export async function fillTile(
           overpass_unavailable: true,
         }
       : { tile_key: tileKey, status: 'failed', error: message }
+  }
+}
+
+/**
+ * When Overpass failed but RIDB answered, stores the tile's RIDB campgrounds
+ * on their own, leaving the tile to be marked failed so that OSM is retried.
+ * They are merged with OSM's at the next full fill. Never throws.
+ */
+async function storeRidbAlone(
+  tileKey: string,
+  bounds: ReturnType<typeof tileBounds>,
+  ridb: readonly RidbCampground[] | null,
+  store: TileStore,
+): Promise<void> {
+  if (!ridb) return
+  try {
+    const { places } = tilePlaces([], bounds, ridb)
+    const count = await store.store(tileKey, places, ['ridb'], false)
+    console.log(
+      `places-worker: ${tileKey}: Overpass failed, stored ${count} RIDB campgrounds`,
+    )
+  } catch (error) {
+    console.error(
+      `places-worker: ${tileKey}: could not store RIDB campgrounds`,
+      error,
+    )
   }
 }
 

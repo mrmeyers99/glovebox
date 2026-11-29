@@ -155,6 +155,25 @@ Deno.test(
   },
 )
 
+Deno.test("suggests a failed tile's places", async () => {
+  const camp: PlaceRow = {
+    ...corn,
+    id: 2,
+    source: 'ridb',
+    source_id: '233467',
+    kind: 'campground',
+    tile_key: B,
+  }
+  const { handler, loads } = setup({ [B]: 'failed' }, [camp])
+  const res = await post(handler, { tiles: [B], kind: 'campground' })
+  assertEquals(
+    res.body.places.map((p: { id: number }) => p.id),
+    [2],
+  )
+  assertEquals(res.body.failed, [B])
+  assert(loads[0].tiles.includes(B))
+})
+
 Deno.test(
   'reports done tiles whose places are still being scored',
   async () => {
