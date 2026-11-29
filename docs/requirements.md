@@ -165,6 +165,17 @@ Notes:
      filtered by tent/RV, hookups and showers, sorted by distance from the day's last stop.
      Campgrounds inside a park inherit that park's attraction ranking. Reservations and
      availability link out to the operator.
+   - **RIDB terms** ([API Access Agreement](https://ridb.recreation.gov/access-agreement-ridb),
+     checked 2026-11): the data in RIDB's responses is provided by the U.S. Government and
+     may be stored and shown in our app; the agreement restricts the API, its documentation
+     and the key (keep the key secret, don't resell or rebuild the API), not the data, which
+     RIDB also publishes as a free bulk download. We must not misrepresent the source or
+     imply government endorsement, and are encouraged to link to recreation.gov or name
+     ridb.recreation.gov: federal campgrounds link to their Recreation.gov page and show
+     photo credits. RIDB may rate-limit calls without notice, so the fill worker asks only
+     for the tiles it fills (one search and each campground's campsites per tile) and keeps
+     a tile's RIDB campgrounds when RIDB fails. The key is the function secret
+     `RIDB_API_KEY`.
 
    Commercial place APIs (Foursquare, Yelp, Google) were ruled out: their terms forbid
    storing ratings or using them in our own ranking. OpenTripMap was ruled out: its data

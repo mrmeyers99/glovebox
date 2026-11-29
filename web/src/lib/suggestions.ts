@@ -39,6 +39,8 @@ export interface CampgroundAmenities {
   fee_amount: string | null
   /** OSM reservation=*: 'required', 'recommended', 'yes', 'no'... */
   reservation: string | null
+  /** Where to book a site (Recreation.gov, for federal campgrounds). http(s) only. */
+  reservation_url: string | null
   /** Number of pitches. */
   capacity: number | null
   /** http(s) only. */
@@ -63,6 +65,8 @@ export interface Suggestion {
   image: SuggestionImage | null
   wikipedia_url: string | null
   osm_url: string | null
+  /** A federal campground's page on Recreation.gov. */
+  ridb_url?: string | null
   /** Campgrounds only. */
   amenities?: CampgroundAmenities | null
   /** The place it is part of, such as a campground's park. */
@@ -137,6 +141,7 @@ export function parseAmenities(value: unknown): CampgroundAmenities | null {
     ...flags,
     fee_amount: optionalString(value.fee_amount),
     reservation: optionalString(value.reservation),
+    reservation_url: webUrl(value.reservation_url),
     capacity:
       typeof capacity === 'number' && Number.isInteger(capacity) && capacity > 0
         ? capacity
@@ -178,6 +183,7 @@ export function parseSuggestion(value: unknown): Suggestion | null {
     image: parseImage(value.image),
     wikipedia_url: optionalString(value.wikipedia_url),
     osm_url: optionalString(value.osm_url),
+    ridb_url: webUrl(value.ridb_url),
     amenities: kind === 'campground' ? parseAmenities(value.amenities) : null,
     parent_name: optionalString(value.parent_name),
   }

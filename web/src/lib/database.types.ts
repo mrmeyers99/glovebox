@@ -201,6 +201,8 @@ export type Database = {
         Args: {
           p_tile_key: string
           p_places: {
+            /** 'osm' when left out. */
+            source?: PlaceSource
             source_id: string
             name: string
             kind: PlaceKind
@@ -211,6 +213,8 @@ export type Database = {
             tags?: Record<string, unknown>
             parent_source_id?: string | null
           }[]
+          /** The sources this fill fetched; others' places are kept. Default ['osm']. */
+          p_sources?: PlaceSource[]
         }
         Returns: number
       }

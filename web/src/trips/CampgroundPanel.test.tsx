@@ -35,6 +35,7 @@ const unknown: CampgroundAmenities = {
   fee: null,
   fee_amount: null,
   reservation: null,
+  reservation_url: null,
   capacity: null,
   website: null,
   phone: null,
@@ -73,6 +74,7 @@ const sylvan = camp(1, {
     fee: true,
     fee_amount: '$30',
     reservation: 'required',
+    reservation_url: null,
     website: 'https://gfp.sd.gov',
   },
 })
@@ -145,6 +147,46 @@ describe('CampgroundPanel', () => {
       screen.getByRole('listitem', { name: 'Forest Camp' }).textContent,
     ).toContain('Free')
     screen.getByRole('link', { name: 'Website' })
+  })
+
+  it('links federal campgrounds to Recreation.gov', () => {
+    const url = 'https://www.recreation.gov/camping/campgrounds/233467'
+    const cottonwood = camp(4, {
+      name: 'Cottonwood',
+      ridb_url: url,
+      amenities: {
+        ...unknown,
+        reservation: 'yes',
+        reservation_url: url,
+        website: 'https://www.nwo.usace.army.mil',
+      },
+    })
+    const bowCreek = camp(5, {
+      name: 'Bow Creek',
+      ridb_url: 'https://www.recreation.gov/camping/campgrounds/10074384',
+      amenities: { ...unknown, reservation: 'no' },
+    })
+    const rows = [
+      { place: cottonwood, km: 1 },
+      { place: bowCreek, km: 2 },
+    ]
+    renderPanel({ state: state({ nearby: rows }), shown: rows })
+    const first = screen.getByRole('listitem', { name: 'Cottonwood' })
+    expect(
+      within(first).getByRole('link', { name: 'Book on Recreation.gov' }),
+    ).toHaveProperty('href', url)
+    within(first).getByRole('link', { name: 'Website' })
+    expect(within(first).queryByRole('link', { name: 'Recreation.gov' })).toBe(
+      null,
+    )
+    const second = screen.getByRole('listitem', { name: 'Bow Creek' })
+    expect(
+      within(second).getByRole('link', { name: 'Recreation.gov' }),
+    ).toHaveProperty(
+      'href',
+      'https://www.recreation.gov/camping/campgrounds/10074384',
+    )
+    expect(within(second).queryByRole('link', { name: /Book/ })).toBe(null)
   })
 
   it('adds one as the overnight stop, and goes back', () => {

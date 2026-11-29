@@ -3,7 +3,8 @@ import type { Suggestion } from '../lib/suggestions'
 
 /**
  * What a campground offers, as far as it says: its park, amenity icons, fee,
- * reservations and website. We don't handle bookings; the website does.
+ * reservations and website. We don't handle bookings; the website (or
+ * Recreation.gov, for a federal campground) does.
  */
 export function CampgroundDetails({ place }: { place: Suggestion }) {
   const { amenities } = place
@@ -33,12 +34,26 @@ export function CampgroundDetails({ place }: { place: Suggestion }) {
         </ul>
       )}
       {facts && <p className="campground-facts">{facts}</p>}
-      {amenities?.website && (
+      {(amenities?.website || amenities?.reservation_url) && (
         <p className="suggestion-links">
-          <a href={amenities.website} target="_blank" rel="noreferrer">
-            Website
-            {reservation && amenities.reservation !== 'no' && ' & reservations'}
-          </a>
+          {amenities.reservation_url && (
+            <a
+              href={amenities.reservation_url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Book on Recreation.gov
+            </a>
+          )}
+          {amenities.website && (
+            <a href={amenities.website} target="_blank" rel="noreferrer">
+              Website
+              {reservation &&
+                amenities.reservation !== 'no' &&
+                !amenities.reservation_url &&
+                ' & reservations'}
+            </a>
+          )}
         </p>
       )}
     </>

@@ -44,6 +44,7 @@ const unknown: CampgroundAmenities = {
   fee: null,
   fee_amount: null,
   reservation: null,
+  reservation_url: null,
   capacity: null,
   website: null,
   phone: null,
