@@ -1,0 +1,12 @@
+# Temporary (remove before merge): RIDB isn't reachable from the dev sandbox.
+name: RIDB probe
+on:
+  push:
+    branches: [claude/project-thread-9bedr1]
+    paths: ['.github/ridb-probe/**', '.github/workflows/ridb-probe.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/ridb-probe/probe.py
