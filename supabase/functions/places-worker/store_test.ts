@@ -66,9 +66,13 @@ Deno.test('claim returns nothing when no tile is due', async () => {
 
 Deno.test('store calls store_place_tile', async () => {
   const { calls, store } = fakeClient(() => ok(1))
-  assertEquals(await store.store('43.5_-98.5', [place]), 1)
+  assertEquals(await store.store('43.5_-98.5', [place], ['osm', 'ridb']), 1)
   assertEquals(calls[0].url.pathname, '/rest/v1/rpc/store_place_tile')
-  assertEquals(calls[0].body, { p_tile_key: '43.5_-98.5', p_places: [place] })
+  assertEquals(calls[0].body, {
+    p_tile_key: '43.5_-98.5',
+    p_places: [place],
+    p_sources: ['osm', 'ridb'],
+  })
 })
 
 Deno.test('fail marks the tile failed with its retry time', async () => {
@@ -104,7 +108,7 @@ Deno.test('pause upserts the worker pause', async () => {
 Deno.test('database errors are thrown', async () => {
   const { store } = fakeClient(failure)
   await assertRejects(() => store.claim(1))
-  await assertRejects(() => store.store('43.5_-98.5', []))
+  await assertRejects(() => store.store('43.5_-98.5', [], ['osm']))
   await assertRejects(() => store.fail('43.5_-98.5', 'x', new Date()))
   await assertRejects(() => store.pause(new Date(), 'x'))
 })

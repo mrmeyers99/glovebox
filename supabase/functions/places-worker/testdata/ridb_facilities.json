@@ -1,0 +1,103 @@
+{
+  "METADATA": {
+    "RESULTS": { "CURRENT_COUNT": 5, "TOTAL_COUNT": 5 },
+    "SEARCH_PARAMETERS": { "LIMIT": 50, "OFFSET": 0, "QUERY": "" }
+  },
+  "RECDATA": [
+    {
+      "FacilityID": "233467",
+      "FacilityName": "COTTONWOOD (NE)",
+      "FacilityTypeDescription": "Campground",
+      "FacilityLatitude": 42.8586111,
+      "FacilityLongitude": -97.4825,
+      "FacilityPhone": "402-667-2546",
+      "FacilityReservationURL": "",
+      "FacilityUseFeeDescription": "<p>Camping reservations can be made at Recreation.gov or by calling 1-877-444-6777.</p>",
+      "Reservable": true,
+      "Enabled": true,
+      "LINK": [
+        {
+          "LinkType": "Other",
+          "Title": "Print Facility Map",
+          "URL": "http://cdn.recreation.gov/webphotos/facilitymaps/73135_COTO.pdf"
+        }
+      ],
+      "MEDIA": [
+        {
+          "Credits": "U.S. Army Corps of Engineers, Gavins Point Project",
+          "IsPrimary": false,
+          "MediaType": "Image",
+          "Title": "Kayaking near Cottonwood Campground",
+          "URL": "https://cdn.recreation.gov/public/2019/11/30/16/44/233467_df58ff13-96ae-473f-ab1b-16fe056db000_700.webp",
+          "Width": 700
+        },
+        {
+          "Credits": "USACE",
+          "IsPrimary": false,
+          "MediaType": "Image",
+          "Title": "Playground at Cottonwood Campground",
+          "URL": "https://cdn.recreation.gov/public/2019/03/20/14/14/233467_58224df9-cb5a-4a43-be0a-9122d6781ef4_1440.webp",
+          "Width": 1440
+        }
+      ],
+      "ORGANIZATION": [{ "OrgName": "US Army Corps of Engineers" }]
+    },
+    {
+      "FacilityID": "10290016",
+      "FacilityName": "Cottonwood (NE) Day Use Shelter",
+      "FacilityTypeDescription": "Campground",
+      "FacilityLatitude": 42.862977,
+      "FacilityLongitude": -97.484632,
+      "FacilityUseFeeDescription": "<p>$25</p>",
+      "Reservable": true,
+      "Enabled": true
+    },
+    {
+      "FacilityID": "10074948",
+      "FacilityName": "Missouri National Recreational River Headquarters",
+      "FacilityTypeDescription": "Visitor Center",
+      "FacilityLatitude": 42.869045,
+      "FacilityLongitude": -97.384669,
+      "Enabled": true
+    },
+    {
+      "FacilityID": "10074384",
+      "FacilityName": "Bow Creek Primitive Camping",
+      "FacilityTypeDescription": "Campground",
+      "FacilityLatitude": 42.7776,
+      "FacilityLongitude": -97.1481,
+      "FacilityPhone": "(605) 665-0209",
+      "FacilityReservationURL": "",
+      "FacilityUseFeeDescription": "",
+      "Reservable": false,
+      "Enabled": true,
+      "LINK": [
+        {
+          "LinkType": "Official Web Site",
+          "Title": "Bow Creek Primitive Camping  Official Website",
+          "URL": "https://www.nps.gov/mnrr/planyourvisit/campgrounds.htm"
+        }
+      ],
+      "MEDIA": [
+        {
+          "Credits": "NPS Photo",
+          "IsPrimary": true,
+          "MediaType": "Image",
+          "Title": "Bow Creek Primitive Camping",
+          "URL": "https://cdn.recreation.gov/public/2020/09/03/18/17/10074384_e08d5325-845f-49c5-82b1-d5dd629c0fd3.jpeg",
+          "Width": 4912
+        }
+      ],
+      "ORGANIZATION": [{ "OrgName": "National Park Service" }]
+    },
+    {
+      "FacilityID": "999001",
+      "FacilityName": "Somewhere Else Campground",
+      "FacilityTypeDescription": "Campground",
+      "FacilityLatitude": 43.2,
+      "FacilityLongitude": -97.25,
+      "Reservable": false,
+      "Enabled": true
+    }
+  ]
+}

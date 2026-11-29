@@ -18,11 +18,20 @@
 // tile (the public servers are often overloaded), the run stops and pauses
 // the worker for PAUSE_MS (worker_pauses; pg_cron skips it meanwhile), rather
 // than failing one tile after another.
+//
+// With the RIDB_API_KEY function secret set, each tile also gets Recreation
+// .gov's federal campgrounds (ridb.ts), merged with OSM's (ridb_merge.ts).
+// When RIDB can't be asked, the tile is stored with OSM's places only and
+// keeps the RIDB campgrounds it already had.
 import { requireServiceRole } from '../_shared/auth.ts'
 import { handle, HttpError, json } from '../_shared/http.ts'
 import { contactUserAgent } from '../_shared/user_agent.ts'
 import { dedupe, parseAmenities } from '../_shared/places/mod.ts'
-import { finishCampgrounds, parseParks } from './campgrounds.ts'
+import {
+  finishCampgrounds,
+  parkParentFinder,
+  parseParks,
+} from './campgrounds.ts'
 import {
   buildQuery,
   fetchOverpass,
@@ -30,7 +39,14 @@ import {
   OverpassUnavailableError,
   parseElements,
 } from './overpass.ts'
-import { type StoredPlace, supabaseTileStore, type TileStore } from './store.ts'
+import { fetchRidbCampgrounds, type RidbCampground } from './ridb.ts'
+import { mergeRidb, type RidbMergeResult } from './ridb_merge.ts'
+import {
+  type PlaceSource,
+  type StoredPlace,
+  supabaseTileStore,
+  type TileStore,
+} from './store.ts'
 import { inTile, retryDelayMs, tileBounds } from './tiles.ts'
 
 export const MAX_TILES_PER_RUN = 3
@@ -57,6 +73,8 @@ export interface Deps {
   store?: TileStore
   servers?: readonly string[]
   now?: () => number
+  /** RIDB's API key; RIDB is skipped without one. */
+  ridbApiKey?: string | null
 }
 
 export function createHandler({
@@ -64,6 +82,7 @@ export function createHandler({
   store = supabaseTileStore(),
   servers = OVERPASS_SERVERS,
   now = Date.now,
+  ridbApiKey = Deno.env.get('RIDB_API_KEY')?.trim() || null,
 }: Deps = {}) {
   return handle(async (req) => {
     await requireServiceRole(req)
@@ -71,6 +90,7 @@ export function createHandler({
     await req.body?.cancel()
 
     const userAgent = contactUserAgent()
+    if (!ridbApiKey) console.warn('places-worker: RIDB_API_KEY is not set')
 
     const started = now()
     const deadline = started + RUN_BUDGET_MS
@@ -88,6 +108,7 @@ export function createHandler({
         userAgent,
         deadline,
         now,
+        ridbApiKey,
       })
       tiles.push(result)
       if (result.status === 'failed' && result.overpass_unavailable) {
@@ -114,21 +135,37 @@ interface FillOptions {
   userAgent: string
   deadline: number
   now: () => number
+  ridbApiKey?: string | null
 }
 
 /** Fetches and stores one claimed tile, or marks it failed. Never throws. */
 export async function fillTile(
   tileKey: string,
   attempts: number,
-  { store, ...fetchOptions }: FillOptions,
+  { store, ridbApiKey, ...fetchOptions }: FillOptions,
 ): Promise<TileResult> {
   try {
     const bounds = tileBounds(tileKey)
     const elements = await fetchOverpass(buildQuery(bounds), fetchOptions)
-    const places = placesForTile(elements, bounds)
-    const count = await store.store(tileKey, places)
+    const ridb = ridbApiKey
+      ? await fetchRidbCampgrounds(bounds, {
+          apiKey: ridbApiKey,
+          fetchFn: fetchOptions.fetchFn,
+          deadline: fetchOptions.deadline,
+          now: fetchOptions.now,
+        }).catch((error) => {
+          console.error(`places-worker: ${tileKey}: RIDB skipped: ${error}`)
+          return null
+        })
+      : null
+    const { places, matched, added } = tilePlaces(elements, bounds, ridb ?? [])
+    const sources: PlaceSource[] = ridb ? ['osm', 'ridb'] : ['osm']
+    const count = await store.store(tileKey, places, sources)
     console.log(
-      `places-worker: ${tileKey}: ${count} places from ${elements.length} elements`,
+      `places-worker: ${tileKey}: ${count} places from ${elements.length} elements` +
+        (ridb
+          ? `, ${ridb.length} RIDB campgrounds (${matched} merged with OSM, ${added} added)`
+          : ''),
     )
     return { tile_key: tileKey, status: 'done', places: count }
   } catch (error) {
@@ -162,33 +199,55 @@ export async function fillTile(
 /**
  * The tile's places: candidates merged and nested across everything Overpass
  * returned (which includes ways reaching in from neighbouring tiles), with
- * campgrounds named and linked to their parks, then only those located in
- * this tile, since each place is stored by its tile. A campground's tags
- * also hold its normalised amenities (tags.amenities).
+ * campgrounds named and linked to their parks, and the tile's RIDB
+ * campgrounds merged in (mergeRidb); then only those located in this tile,
+ * since each place is stored by its tile. A campground's tags also hold its
+ * normalised amenities (tags.amenities).
  */
+export function tilePlaces(
+  elements: Parameters<typeof parseElements>[0],
+  bounds: ReturnType<typeof tileBounds>,
+  ridb: readonly RidbCampground[] = [],
+): RidbMergeResult {
+  const parsed = parseElements(elements)
+  const unnamedIds = new Set(parsed.filter((p) => !p.name).map((p) => p.id))
+  const parks = parseParks(elements)
+  const deduped = dedupe(parsed)
+  const osm: StoredPlace[] = finishCampgrounds(deduped, parks).map((p) => ({
+    source_id: p.id,
+    name: p.name,
+    kind: p.kind,
+    category: p.category,
+    lat: p.lat,
+    lng: p.lng,
+    wikidata: p.wikidata ?? null,
+    tags:
+      p.kind === 'campground'
+        ? { ...p.tags, amenities: parseAmenities(p.category, p.tags) }
+        : p.tags,
+    parent_source_id: p.parentId,
+  }))
+  // Merged before keeping the tile's own places, so that a RIDB campground
+  // matching an OSM one just over the edge is left to that tile.
+  const merged = mergeRidb(
+    osm,
+    unnamedIds,
+    ridb,
+    parkParentFinder(deduped, parks),
+    parseAmenities('tourism=camp_site', {}),
+  )
+  return {
+    ...merged,
+    places: merged.places.filter((p) => inTile(bounds, p.lat, p.lng)),
+  }
+}
+
+/** The tile's places from OSM alone (see tilePlaces). */
 export function placesForTile(
   elements: Parameters<typeof parseElements>[0],
   bounds: ReturnType<typeof tileBounds>,
 ): StoredPlace[] {
-  return finishCampgrounds(
-    dedupe(parseElements(elements)),
-    parseParks(elements),
-  )
-    .filter((p) => inTile(bounds, p.lat, p.lng))
-    .map((p) => ({
-      source_id: p.id,
-      name: p.name,
-      kind: p.kind,
-      category: p.category,
-      lat: p.lat,
-      lng: p.lng,
-      wikidata: p.wikidata ?? null,
-      tags:
-        p.kind === 'campground'
-          ? { ...p.tags, amenities: parseAmenities(p.category, p.tags) }
-          : p.tags,
-      parent_source_id: p.parentId,
-    }))
+  return tilePlaces(elements, bounds).places
 }
 
 export const handler = createHandler()

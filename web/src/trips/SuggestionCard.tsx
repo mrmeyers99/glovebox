@@ -1,3 +1,4 @@
+import { SourceLinks } from './SourceLinks'
 import { campgroundDistanceLabel } from '../lib/campgrounds'
 import { distanceFromRoute, haversineKm, type LatLng } from '../lib/corridor'
 import {
@@ -53,20 +54,7 @@ export function SuggestionCard({
         {distance && <> · {distance}</>}
       </p>
       {place.kind === 'campground' && <CampgroundDetails place={place} />}
-      {(place.wikipedia_url || place.osm_url) && (
-        <p className="suggestion-links">
-          {place.wikipedia_url && (
-            <a href={place.wikipedia_url} target="_blank" rel="noreferrer">
-              Wikipedia
-            </a>
-          )}
-          {place.osm_url && (
-            <a href={place.osm_url} target="_blank" rel="noreferrer">
-              OpenStreetMap
-            </a>
-          )}
-        </p>
-      )}
+      <SourceLinks place={place} />
       {inTrip ? (
         <p className="suggestion-in-trip">In your trip</p>
       ) : (

@@ -3,6 +3,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminClient } from '../_shared/admin.ts'
 import type { CampgroundAmenities, PlaceKind } from '../_shared/places/mod.ts'
+import type { RidbDetails } from './ridb.ts'
+
+export type PlaceSource = 'osm' | 'ridb'
 
 export interface ClaimedTile {
   tile_key: string
@@ -12,6 +15,9 @@ export interface ClaimedTile {
 
 /** One place for public.store_place_tile(). */
 export interface StoredPlace {
+  /** 'osm' when left out. */
+  source?: PlaceSource
+  /** OSM: 'node/123'; RIDB: the facility id. */
   source_id: string
   name: string
   kind: PlaceKind
@@ -19,16 +25,27 @@ export interface StoredPlace {
   lat: number
   lng: number
   wikidata: string | null
-  /** OSM tags; a campground's also hold `amenities`. */
-  tags: Record<string, string | CampgroundAmenities>
+  /**
+   * OSM tags; a campground's also hold `amenities`, and `ridb` when RIDB
+   * has it.
+   */
+  tags: Record<string, string | CampgroundAmenities | RidbDetails>
+  /** The parent's OSM id. */
   parent_source_id: string | null
 }
 
 export interface TileStore {
   /** Claims up to `limit` due tiles (marks them 'fetching'). */
   claim(limit: number): Promise<ClaimedTile[]>
-  /** Replaces the tile's OSM places and marks it 'done'. Returns the count. */
-  store(tileKey: string, places: StoredPlace[]): Promise<number>
+  /**
+   * Replaces the tile's places from `sources` (others are kept) and marks it
+   * 'done'. Returns the count.
+   */
+  store(
+    tileKey: string,
+    places: StoredPlace[],
+    sources: readonly PlaceSource[],
+  ): Promise<number>
   /** Marks the tile 'failed', to retry at `retryAt`, if it's still being fetched. */
   fail(tileKey: string, error: string, retryAt: Date): Promise<void>
   /** Pauses the worker (worker_pauses) until `until`. */
@@ -46,10 +63,11 @@ export function supabaseTileStore(
       if (error) throw error
       return (data ?? []) as ClaimedTile[]
     },
-    async store(tileKey, places) {
+    async store(tileKey, places, sources) {
       const { data, error } = await client().rpc('store_place_tile', {
         p_tile_key: tileKey,
         p_places: places,
+        p_sources: sources,
       })
       if (error) throw error
       return Number(data)

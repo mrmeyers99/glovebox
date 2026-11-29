@@ -740,6 +740,46 @@ begin
   exception when no_data_found then null;
   end;
 end $$;
+
+-- Storing RIDB places with OSM ones: each source's places are kept apart, a
+-- RIDB campground links to its OSM park, and only the fetched sources' stale
+-- places are deleted.
+do $$
+declare
+  v_count integer;
+begin
+  insert into public.places (source, source_id, name, kind, category, location)
+    values ('ridb', '998', 'Gone Camp', 'campground', 'tourism=camp_site',
+            extensions.st_point(10.4, 10.4, 4326)::extensions.geography);
+  v_count := public.store_place_tile('10.0_10.0', '[
+    {"source_id": "way/20", "name": "Lake Park", "kind": "attraction", "category": "leisure=park",
+     "lat": 10.2, "lng": 10.2},
+    {"source": "ridb", "source_id": "233467", "name": "Cottonwood", "kind": "campground",
+     "category": "tourism=camp_site", "lat": 10.21, "lng": 10.21, "parent_source_id": "way/20",
+     "tags": {"ridb": {"facility_id": "233467"}}},
+    {"source": "ridb", "source_id": "way/20", "name": "Same Id, Other Source", "kind": "campground",
+     "category": "tourism=camp_site", "lat": 10.22, "lng": 10.22}
+  ]', '{osm,ridb}');
+  assert v_count = 3, 'stores OSM and RIDB places: ' || v_count;
+  assert (select p.source_id from public.places c join public.places p on p.id = c.parent_place_id
+    where c.source = 'ridb' and c.source_id = '233467') = 'way/20',
+    'a RIDB campground is linked to its OSM park';
+  assert (select parent_place_id from public.places where source = 'osm' and source_id = 'way/20') is null
+    and (select name from public.places where source = 'ridb' and source_id = 'way/20') = 'Same Id, Other Source',
+    'an id is matched within its own source';
+  assert not exists (select 1 from public.places where source = 'ridb' and source_id in ('998', '999')),
+    'a fill that fetched RIDB deletes the RIDB places it no longer returns';
+
+  v_count := public.store_place_tile('10.0_10.0', '[
+    {"source_id": "way/20", "name": "Lake Park", "kind": "attraction", "category": "leisure=park",
+     "lat": 10.2, "lng": 10.2}
+  ]');
+  assert exists (select 1 from public.places where source = 'ridb' and source_id = '233467'),
+    'a fill without RIDB keeps the RIDB places';
+  v_count := public.store_place_tile('10.0_10.0', '[]', '{osm,ridb}');
+  assert v_count = 0 and not exists (select 1 from public.places where tile_key = '10.0_10.0'),
+    'an empty fill of both sources clears the tile';
+end $$;
 reset role;
 
 do $$ begin perform pg_temp.act_as('alice'); end $$;

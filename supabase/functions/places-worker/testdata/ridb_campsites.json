@@ -1,0 +1,63 @@
+{
+  "METADATA": {
+    "RESULTS": { "CURRENT_COUNT": 3, "TOTAL_COUNT": 3 },
+    "SEARCH_PARAMETERS": { "LIMIT": 50, "OFFSET": 0, "QUERY": "" }
+  },
+  "RECDATA": [
+    {
+      "CampsiteID": "37570",
+      "CampsiteName": "73",
+      "CampsiteType": "MANAGEMENT",
+      "TypeOfUse": "Overnight",
+      "FacilityID": "233467",
+      "ATTRIBUTES": [
+        { "AttributeName": "Electricity Hookup", "AttributeValue": "50" },
+        {
+          "AttributeName": "Shower/Bath Type",
+          "AttributeValue": "Shower Stall"
+        }
+      ],
+      "PERMITTEDEQUIPMENT": [{ "EquipmentName": "RV", "MaxLength": 53 }]
+    },
+    {
+      "CampsiteID": "37571",
+      "CampsiteName": "12",
+      "CampsiteType": "STANDARD ELECTRIC",
+      "TypeOfUse": "Overnight",
+      "FacilityID": "233467",
+      "ATTRIBUTES": [
+        { "AttributeName": "Electricity Hookup", "AttributeValue": "50" },
+        {
+          "AttributeName": "Shower/Bath Type",
+          "AttributeValue": "Shower Stall"
+        },
+        { "AttributeName": "Water Hookup", "AttributeValue": "No" },
+        { "AttributeName": "Picnic Table", "AttributeValue": "Y" }
+      ],
+      "PERMITTEDEQUIPMENT": [
+        { "EquipmentName": "RV", "MaxLength": 53 },
+        { "EquipmentName": "Trailer", "MaxLength": 53 },
+        { "EquipmentName": "LARGE TENT OVER 9X12`", "MaxLength": 0 }
+      ]
+    },
+    {
+      "CampsiteID": "37572",
+      "CampsiteName": "13",
+      "CampsiteType": "STANDARD ELECTRIC",
+      "TypeOfUse": "Overnight",
+      "FacilityID": "233467",
+      "ATTRIBUTES": [
+        { "AttributeName": "Electricity Hookup", "AttributeValue": "20/30/50" },
+        { "AttributeName": "FLUSH TOILETS", "AttributeValue": "Flush Toilets" },
+        { "AttributeName": "DUMP STATION", "AttributeValue": "Dump Station" },
+        {
+          "AttributeName": "DRINKING WATER",
+          "AttributeValue": "Drinking Water"
+        }
+      ],
+      "PERMITTEDEQUIPMENT": [
+        { "EquipmentName": "FIFTH WHEEL", "MaxLength": 53 }
+      ]
+    }
+  ]
+}

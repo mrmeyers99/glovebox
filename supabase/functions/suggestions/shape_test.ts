@@ -10,6 +10,7 @@ import {
   placeImage,
   placeScore,
   rankingTiles,
+  ridbDetails,
   shapeSuggestions,
   wikipediaUrl,
 } from './shape.ts'
@@ -201,6 +202,7 @@ Deno.test('shapes each place for the client', () => {
     },
     wikipedia_url: 'https://en.wikipedia.org/wiki/Corn_Palace',
     osm_url: 'https://www.openstreetmap.org/way/42',
+    ridb_url: null,
     amenities: null,
     parent_name: null,
   })
@@ -246,6 +248,69 @@ Deno.test('placeImage strips a File: prefix and skips blank names', () => {
   assertEquals(placeImage(row({ image_file: '  ' })), null)
 })
 
+const RIDB_URL = 'https://www.recreation.gov/camping/campgrounds/233467'
+const RIDB_PHOTO =
+  'https://cdn.recreation.gov/public/2019/11/30/16/44/233467_700.webp'
+
+Deno.test(
+  'a federal campground links to Recreation.gov, with its photo',
+  () => {
+    const camp = row({
+      source: 'ridb',
+      source_id: '233467',
+      kind: 'campground',
+      category: 'tourism=camp_site',
+      tags: {
+        ridb: {
+          facility_id: '233467',
+          url: RIDB_URL,
+          image: { url: RIDB_PHOTO, credit: ' USACE ', title: 'Kayaking' },
+        },
+      },
+    })
+    const [suggestion] = shapeSuggestions([A], statuses({ [A]: 'done' }), [
+      camp,
+    ]).places
+    assertEquals(suggestion.osm_url, null)
+    assertEquals(suggestion.ridb_url, RIDB_URL)
+    assertEquals(suggestion.image, {
+      thumbnail_url: RIDB_PHOTO,
+      marker_url: RIDB_PHOTO,
+      page_url: RIDB_URL,
+      credit: 'USACE',
+      license: null,
+    })
+    // A Commons photo, when the place has one, comes first.
+    assertEquals(
+      placeImage({ ...camp, image_file: 'Lake.jpg' })?.page_url,
+      'https://commons.wikimedia.org/wiki/File:Lake.jpg',
+    )
+  },
+)
+
+Deno.test('ridbDetails ignores what it cannot use', () => {
+  assertEquals(ridbDetails({}), null)
+  assertEquals(ridbDetails({ ridb: 'yes' }), null)
+  assertEquals(ridbDetails({ ridb: null }), null)
+  assertEquals(ridbDetails({ ridb: { url: 'javascript:alert(1)' } }), null)
+  assertEquals(ridbDetails({ ridb: { url: RIDB_URL } }), {
+    url: RIDB_URL,
+    image: null,
+  })
+  assertEquals(
+    ridbDetails({
+      ridb: { url: RIDB_URL, image: { url: 'http://x.test/a.jpg' } },
+    }),
+    { url: RIDB_URL, image: null },
+  )
+  assertEquals(
+    ridbDetails({
+      ridb: { url: RIDB_URL, image: { url: RIDB_PHOTO, credit: 7 } },
+    })?.image?.credit,
+    null,
+  )
+})
+
 Deno.test('wikipediaUrl prefers the OSM tag, then Wikidata', () => {
   assertEquals(
     wikipediaUrl('de:Kölner Dom', 'Q4176'),
@@ -284,6 +349,7 @@ Deno.test('amenities reads campground tags', () => {
       drinking_water: 'no',
       fee: '25 USD',
       reservation: 'required',
+      reservation_url: null,
       capacity: '42',
       'contact:website': 'https://example.com/camp',
     }),
@@ -298,6 +364,7 @@ Deno.test('amenities reads campground tags', () => {
       fee: true,
       fee_amount: '25 USD',
       reservation: 'required',
+      reservation_url: null,
       capacity: 42,
       website: 'https://example.com/camp',
       phone: null,

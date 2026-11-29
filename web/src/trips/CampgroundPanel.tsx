@@ -2,6 +2,7 @@
 // while open: filters, a list nearest first, and "Add as overnight stop".
 // The same campgrounds are highlighted on the map.
 
+import { SourceLinks } from './SourceLinks'
 import {
   AMENITY_FILTERS,
   campgroundDistanceLabel,
@@ -112,13 +113,7 @@ function CampgroundRow({
         {campgroundDistanceLabel(km)}
       </p>
       <CampgroundDetails place={place} />
-      {place.osm_url && (
-        <p className="suggestion-links">
-          <a href={place.osm_url} target="_blank" rel="noreferrer">
-            OpenStreetMap
-          </a>
-        </p>
-      )}
+      <SourceLinks place={place} />
       {current ? (
         <p className="suggestion-in-trip">Day {dayNumber}'s overnight stop</p>
       ) : inTrip ? (

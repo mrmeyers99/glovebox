@@ -50,6 +50,8 @@ export interface Suggestion {
   image: PlaceImage | null
   wikipedia_url: string | null
   osm_url: string | null
+  /** A federal campground's page on Recreation.gov (from RIDB). */
+  ridb_url: string | null
   /** Only for campgrounds. */
   amenities: CampgroundAmenities | null
   /** The place it is part of, such as a campground's park. */
@@ -152,6 +154,7 @@ function toSuggestion(row: PlaceRow, percentile: number): Suggestion {
       row.wikidata,
     ),
     osm_url: osmUrl(row),
+    ridb_url: ridbDetails(tags)?.url ?? null,
     amenities: row.kind === 'campground' ? amenities(row.category, tags) : null,
     parent_name: row.parent_name?.trim() || null,
   }
@@ -175,8 +178,13 @@ function commonsPath(file: string): string {
   return encodeURIComponent(file.replace(/^File:/i, '').replace(/ /g, '_'))
 }
 
+/**
+ * The place's photo: its Commons image (from Wikidata), or else the one
+ * RIDB has for a federal campground, served from Recreation.gov's CDN and
+ * linking to the campground's page there.
+ */
 export function placeImage(row: PlaceRow): PlaceImage | null {
-  if (!row.image_file?.trim()) return null
+  if (!row.image_file?.trim()) return ridbImage(row.tags ?? {})
   const path = commonsPath(row.image_file.trim())
   const file = `https://commons.wikimedia.org/wiki/Special:FilePath/${path}`
   return {
@@ -206,6 +214,36 @@ export function wikipediaUrl(
     return `https://www.wikidata.org/wiki/Special:GoToLinkedPage/enwiki/${wikidata}`
   }
   return null
+}
+
+/** What the fill worker stored from RIDB (tags.ridb), if valid. */
+export function ridbDetails(
+  tags: Readonly<Record<string, unknown>>,
+): { url: string; image: PlaceImage | null } | null {
+  const ridb = tags.ridb
+  if (typeof ridb !== 'object' || ridb === null) return null
+  const { url, image } = ridb as Record<string, unknown>
+  if (typeof url !== 'string' || !/^https:\/\/\S+$/.test(url)) return null
+  const photo = image as Record<string, unknown> | null | undefined
+  const photoUrl = typeof photo?.url === 'string' ? photo.url : ''
+  const text = (value: unknown) =>
+    typeof value === 'string' && value.trim() ? value.trim() : null
+  return {
+    url,
+    image: /^https:\/\/\S+$/.test(photoUrl)
+      ? {
+          thumbnail_url: photoUrl,
+          marker_url: photoUrl,
+          page_url: url,
+          credit: text(photo?.credit),
+          license: null,
+        }
+      : null,
+  }
+}
+
+function ridbImage(tags: Readonly<Record<string, unknown>>): PlaceImage | null {
+  return ridbDetails(tags)?.image ?? null
 }
 
 export function osmUrl(row: Pick<PlaceRow, 'source' | 'source_id'>) {

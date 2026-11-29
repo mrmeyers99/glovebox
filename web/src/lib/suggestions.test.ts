@@ -74,9 +74,38 @@ describe('parseSuggestion', () => {
       image: raw.image,
       wikipedia_url: raw.wikipedia_url,
       osm_url: raw.osm_url,
+      ridb_url: null,
       amenities: null,
       parent_name: null,
     })
+  })
+
+  it("reads a federal campground's Recreation.gov links", () => {
+    const camp = parseSuggestion({
+      ...raw,
+      kind: 'campground',
+      osm_url: null,
+      ridb_url: 'https://www.recreation.gov/camping/campgrounds/233467',
+      amenities: {
+        reservation: 'yes',
+        reservation_url:
+          'https://www.recreation.gov/camping/campgrounds/233467',
+      },
+    })
+    expect(camp?.ridb_url).toBe(
+      'https://www.recreation.gov/camping/campgrounds/233467',
+    )
+    expect(camp?.amenities?.reservation_url).toBe(
+      'https://www.recreation.gov/camping/campgrounds/233467',
+    )
+    const unsafe = parseSuggestion({
+      ...raw,
+      kind: 'campground',
+      ridb_url: 'javascript:alert(1)',
+      amenities: { reservation_url: 'javascript:alert(1)' },
+    })
+    expect(unsafe?.ridb_url).toBeNull()
+    expect(unsafe?.amenities?.reservation_url).toBeNull()
   })
 
   it("reads a campground's amenities and park", () => {
@@ -92,6 +121,7 @@ describe('parseSuggestion', () => {
         fee: true,
         fee_amount: '$25',
         reservation: 'required',
+        reservation_url: null,
         capacity: 40,
         website: 'https://camp.example',
         phone: '555',
@@ -111,6 +141,7 @@ describe('parseSuggestion', () => {
       fee: true,
       fee_amount: '$25',
       reservation: 'required',
+      reservation_url: null,
       capacity: 40,
       website: 'https://camp.example',
       phone: '555',
