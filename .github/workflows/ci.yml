@@ -72,4 +72,21 @@ jobs:
       PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # the migration order check compares against the base branch
+      - name: New migrations sort after the base branch's
+        if: github.event_name == 'pull_request'
+        # supabase db push refuses a migration older than the last one applied.
+        run: |
+          base=origin/${{ github.base_ref }}
+          latest=$(git ls-tree --name-only "$base" supabase/migrations/ | xargs -n1 basename | LC_ALL=C sort | tail -n1)
+          status=0
+          for f in $(git diff --no-renames --name-only --diff-filter=A "$base"...HEAD -- supabase/migrations/); do
+            name=$(basename "$f")
+            if [[ ! "$name" > "$latest" ]]; then
+              echo "::error file=$f::$name sorts before $latest on ${{ github.base_ref }}; rename it with a later timestamp"
+              status=1
+            fi
+          done
+          exit $status
       - run: bash supabase/tests/run-local.sh
