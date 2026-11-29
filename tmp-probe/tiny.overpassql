@@ -1,0 +1,1 @@
+[out:json][timeout:25];node(35.6,-80.95,35.7,-80.9)["tourism"="camp_site"];out;

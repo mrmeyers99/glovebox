@@ -1,0 +1,21 @@
+[out:json][timeout:90][bbox:35.5,-81,36,-80.5];
+(
+  nwr["tourism"~"^(attraction|museum|viewpoint|zoo|theme_park|gallery|aquarium)$"]["name"];
+  nwr["tourism"="artwork"]["artwork_type"~"^(statue|sculpture)$"]["name"];
+  nwr["historic"~"^(monument|castle|fort|ruins|archaeological_site|battlefield|ship|aircraft|locomotive|mine|manor|windmill)$"]["name"];
+  nwr["historic"="memorial"]["memorial"~"^(statue|sculpture|bust)$"]["name"];
+  nwr["historic"~"^(memorial|building|house|farm|mill|bridge)$"]["wikidata"]["name"];
+  nwr["natural"~"^(waterfall|peak|cave_entrance)$"]["name"];
+  nwr["waterway"="waterfall"]["name"];
+  nwr["man_made"="windmill"]["name"];
+  nwr["boundary"="national_park"]["wikidata"]["name"];
+  nwr["leisure"="nature_reserve"]["wikidata"]["name"];
+  nwr["leisure"="park"]["wikidata"]["name"];
+  nwr["boundary"="protected_area"]["wikidata"]["name"];
+  .camps;
+  nwr["tourism"~"^(camp_site|caravan_site)$"]["name"];
+)->.found;
+node.found;
+out body qt;
+(way.found; relation.found;);
+out tags bb qt;

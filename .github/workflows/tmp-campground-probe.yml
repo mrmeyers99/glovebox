@@ -1,26 +1,31 @@
-# TEMPORARY: runs the fill worker's Overpass pipeline (no database, no
-# secrets) on the tiles around Lake Norman State Park. Remove before merge.
+# TEMPORARY: times Overpass queries for the Lake Norman tile on each public
+# server (no secrets). Remove before merge.
 name: Campground probe (temporary)
 
 on:
   push:
     branches: [claude/project-thread-izoa0s]
-    paths: ['.github/workflows/tmp-campground-probe.yml']
+    paths: ['.github/workflows/tmp-campground-probe.yml', 'tmp-probe/**']
 
 jobs:
   probe:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: supabase/functions
     steps:
       - uses: actions/checkout@v6
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
-      - name: Campground report
-        env:
-          CONTACT_EMAIL: https://github.com/mrmeyers99/glovebox
-        run: >-
-          time deno run --allow-net --allow-env places-worker/campground_report.ts
-          35.5_-81.0 35.5_-79.0
+      - name: Time queries
+        run: |
+          UA='Glovebox/1.0 (road-trip planner; https://github.com/mrmeyers99/glovebox)'
+          for server in https://overpass-api.de/api/interpreter https://overpass.private.coffee/api/interpreter https://overpass.kumi.systems/api/interpreter; do
+            for q in tiny old noparks current; do
+              out=$(mktemp)
+              res=$(curl -sS -G -A "$UA" --max-time 120 -o "$out" \
+                -w '%{http_code} %{time_total}s %{size_download}B' \
+                --data-urlencode "data@tmp-probe/$q.overpassql" "$server" 2>&1 || true)
+              n=$(jq '.elements | length' "$out" 2>/dev/null || echo '-')
+              camps=$(jq '[.elements[] | select(.tags.tourism=="camp_site" or .tags.tourism=="caravan_site")] | length' "$out" 2>/dev/null || echo '-')
+              remark=$(jq -r '.remark // empty' "$out" 2>/dev/null | head -c 200)
+              echo "$server $q: $res elements=$n camps=$camps $remark"
+              [ "$n" = '-' ] && head -c 300 "$out" && echo
+              sleep 5
+            done
+          done
