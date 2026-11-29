@@ -1,0 +1,26 @@
+# TEMPORARY: runs the fill worker's Overpass pipeline (no database, no
+# secrets) on the tiles around Lake Norman State Park. Remove before merge.
+name: Campground probe (temporary)
+
+on:
+  push:
+    branches: [claude/project-thread-izoa0s]
+    paths: ['.github/workflows/tmp-campground-probe.yml']
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: supabase/functions
+    steps:
+      - uses: actions/checkout@v6
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Campground report
+        env:
+          CONTACT_EMAIL: https://github.com/mrmeyers99/glovebox
+        run: >-
+          time deno run --allow-net --allow-env places-worker/campground_report.ts
+          35.5_-81.0 35.5_-79.0
