@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { campgroundFilterKey, DEFAULT_CAMPGROUND_FILTER } from './campgrounds'
 import {
   CATEGORY_GROUPS,
   DEFAULT_FILTER,
@@ -10,6 +11,7 @@ import {
   loadFilter,
   parseFilter,
   saveFilter,
+  showsCampgrounds,
   type SuggestionFilter,
 } from './suggestionFilters'
 import type { Suggestion } from './suggestions'
@@ -19,7 +21,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const place = (id: number, category: string, percentile = 0.5): Suggestion => ({
+const place = (
+  id: number,
+  category: string,
+  percentile = 0.5,
+  over: Partial<Suggestion> = {},
+): Suggestion => ({
   id,
   name: `Place ${id}`,
   kind: 'attraction',
@@ -32,6 +39,7 @@ const place = (id: number, category: string, percentile = 0.5): Suggestion => ({
   image: null,
   wikipedia_url: null,
   osm_url: null,
+  ...over,
 })
 
 describe('categoryGroup', () => {
@@ -47,6 +55,10 @@ describe('categoryGroup', () => {
     expect(categoryGroup('historic=monument')).toBe('historic')
     expect(categoryGroup('tourism=zoo')).toBe('entertainment')
     expect(categoryGroup('tourism=viewpoint')).toBe('viewpoints')
+    expect(categoryGroup('tourism=camp_site', 'campground')).toBe('campgrounds')
+    expect(categoryGroup('tourism=caravan_site', 'campground')).toBe(
+      'campgrounds',
+    )
   })
 
   it('puts unknown categories with roadside', () => {
@@ -100,6 +112,46 @@ describe('filterSuggestions', () => {
     expect(ids({ topPicksOnly: true })).toEqual([1, 3])
   })
 
+  it('filters campgrounds by what they offer', () => {
+    const camps = [
+      place(5, 'tourism=camp_site', 0.5, { kind: 'campground' }),
+      place(6, 'tourism=camp_site', 0.5, {
+        kind: 'campground',
+        amenities: {
+          tents: null,
+          rvs: false,
+          hookups: null,
+          drinking_water: null,
+          dump_station: null,
+          showers: null,
+          toilets: null,
+          fee: null,
+          fee_amount: null,
+          reservation: null,
+          reservation_url: null,
+          capacity: null,
+          website: null,
+          phone: null,
+          operator: null,
+          ownership: null,
+        },
+      }),
+    ]
+    const shown = (filter: Partial<SuggestionFilter>) =>
+      filterSuggestions([...places, ...camps], distances, {
+        ...DEFAULT_FILTER,
+        ...filter,
+      }).map((p) => p.id)
+    expect(shown({})).toEqual([1, 2, 3, 4, 5, 6])
+    expect(
+      shown({
+        campground: { ...DEFAULT_CAMPGROUND_FILTER, amenities: ['rvs'] },
+      }),
+    ).toEqual([1, 2, 3, 4, 5])
+    expect(shown({ categories: ['campgrounds'] })).toEqual([5, 6])
+    expect(shown({ categories: ['museums'] })).toEqual([1])
+  })
+
   it('combines filters', () => {
     expect(
       ids({ topPicksOnly: true, maxDistanceKm: 5, categories: ['viewpoints'] }),
@@ -115,21 +167,52 @@ describe('isFiltering', () => {
     )
     expect(isFiltering({ ...DEFAULT_FILTER, maxDistanceKm: 15 })).toBe(true)
     expect(isFiltering({ ...DEFAULT_FILTER, topPicksOnly: true })).toBe(true)
+    expect(
+      isFiltering({
+        ...DEFAULT_FILTER,
+        campground: { ...DEFAULT_CAMPGROUND_FILTER, free: true },
+      }),
+    ).toBe(true)
+  })
+
+  it('showsCampgrounds while Campgrounds is picked', () => {
+    expect(showsCampgrounds(DEFAULT_FILTER)).toBe(true)
+    expect(
+      showsCampgrounds({ ...DEFAULT_FILTER, categories: ['nature'] }),
+    ).toBe(false)
   })
 })
 
 describe('parseFilter', () => {
   it('reads a saved filter', () => {
+    const campground = { ...DEFAULT_CAMPGROUND_FILTER, amenities: ['tents'] }
     expect(
       parseFilter({
         categories: ['viewpoints', 'museums'],
         maxDistanceKm: 40,
         topPicksOnly: true,
+        campground,
       }),
     ).toEqual({
       categories: ['museums', 'viewpoints'],
       maxDistanceKm: 40,
       topPicksOnly: true,
+      campground,
+    })
+  })
+
+  it('shows campgrounds in a filter saved before they were a category', () => {
+    const legacy = { ...DEFAULT_CAMPGROUND_FILTER, free: true }
+    expect(
+      parseFilter(
+        { categories: ['museums'], maxDistanceKm: null, topPicksOnly: false },
+        legacy,
+      ),
+    ).toEqual({
+      categories: ['museums', 'campgrounds'],
+      maxDistanceKm: null,
+      topPicksOnly: false,
+      campground: legacy,
     })
   })
 
@@ -143,7 +226,9 @@ describe('parseFilter', () => {
         topPicksOnly: 'yes',
       }),
     ).toEqual(DEFAULT_FILTER)
-    expect(parseFilter({ categories: ['bogus'] }).categories).toEqual([])
+    expect(
+      parseFilter({ categories: ['bogus'], campground: {} }).categories,
+    ).toEqual([])
   })
 })
 
@@ -152,6 +237,7 @@ describe('loadFilter and saveFilter', () => {
     categories: ['nature'],
     maxDistanceKm: 15,
     topPicksOnly: false,
+    campground: DEFAULT_CAMPGROUND_FILTER,
   }
 
   it('keys storage by user', () => {
@@ -164,6 +250,14 @@ describe('loadFilter and saveFilter', () => {
     saveFilter('u1', filter)
     expect(loadFilter('u1')).toEqual(filter)
     expect(loadFilter('u2')).toEqual(DEFAULT_FILTER)
+  })
+
+  it("starts from the old campground search's filter", () => {
+    const old = { ...DEFAULT_CAMPGROUND_FILTER, ownership: 'public' }
+    localStorage.setItem(campgroundFilterKey('u1'), JSON.stringify(old))
+    expect(loadFilter('u1')).toEqual({ ...DEFAULT_FILTER, campground: old })
+    saveFilter('u1', filter)
+    expect(loadFilter('u1')).toEqual(filter)
   })
 
   it('ignores a corrupt saved value', () => {

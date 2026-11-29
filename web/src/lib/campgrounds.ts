@@ -1,61 +1,11 @@
-// Campgrounds near the end of a day (issue #65): where a day's driving ends,
-// which campgrounds are near it, and filtering them by what they offer.
-// Filters run over the campgrounds already fetched, so changing one never
-// asks the server for anything. Most campgrounds tag few amenities, so a
-// campground that doesn't say counts as a maybe, unless the user asks for
-// confirmed amenities only. Pure, apart from remembering the filter.
+// What campgrounds offer and filtering them by it (issues #65 and #64).
+// Campgrounds are one of the map's suggestion kinds; their filter is part of
+// the suggestion filter (suggestionFilters.ts) and runs over the campgrounds
+// already fetched, so changing it never asks the server for anything. Most
+// campgrounds tag few amenities, so a campground that doesn't say counts as a
+// maybe, unless the user asks for confirmed amenities only.
 
-import { haversineKm, type LatLng } from './corridor'
-import { formatMiles } from './format'
-import type { CampgroundAmenities, Suggestion } from './suggestions'
-import type { DaySummary, StopInput } from './tripMath'
-
-/** How far from a day's last stop to look, in km (about 25 miles). */
-export const CAMPGROUND_RADIUS_KM = 40
-
-/**
- * The stop where `day`'s driving ends: its last stop that isn't skipped.
- * Null for the trip's last day (the trip ends there) and days without any.
- */
-export function overnightStop(
-  days: readonly Pick<DaySummary, 'dayId' | 'stops'>[],
-  dayId: string,
-): StopInput | null {
-  const index = days.findIndex((d) => d.dayId === dayId)
-  if (index === -1 || index === days.length - 1) return null
-  return days[index].stops.findLast((s) => !s.skipped) ?? null
-}
-
-/** The day whose overnight stop `stopId` is, if it is one. */
-export function overnightDayOf(
-  days: readonly Pick<DaySummary, 'dayId' | 'stops'>[],
-  stopId: string,
-): string | null {
-  const day = days.find((d) => d.stops.some((s) => s.id === stopId))
-  if (!day) return null
-  return overnightStop(days, day.dayId)?.id === stopId ? day.dayId : null
-}
-
-export interface NearbyCampground {
-  place: Suggestion
-  /** Straight-line distance from the stop. */
-  km: number
-}
-
-/**
- * Campgrounds within `radiusKm` of `point`, nearest first. The tiles near a
- * point reach further than the radius, so the rest are dropped.
- */
-export function campgroundsNear(
-  places: readonly Suggestion[],
-  point: LatLng,
-  radiusKm = CAMPGROUND_RADIUS_KM,
-): NearbyCampground[] {
-  return places
-    .map((place) => ({ place, km: haversineKm(point, [place.lat, place.lng]) }))
-    .filter(({ km }) => km <= radiusKm)
-    .sort((a, b) => a.km - b.km || a.place.id - b.place.id)
-}
+import type { CampgroundAmenities } from './suggestions'
 
 export const AMENITY_FILTERS = [
   { id: 'tents', label: 'Tents' },
@@ -171,24 +121,12 @@ export function reservationLabel(
   }
 }
 
-const KM_PER_MILE = 1.609344
-
-const nearMiles = new Intl.NumberFormat(undefined, {
-  maximumFractionDigits: 1,
-})
-
-/** E.g. "4.2 mi away", "12 mi away", or "Here" under a tenth of a mile. */
-export function campgroundDistanceLabel(km: number) {
-  const miles = km / KM_PER_MILE
-  if (miles < 0.1) return 'Here'
-  return miles < 10
-    ? `${nearMiles.format(miles)} mi away`
-    : `${formatMiles(miles)} away`
-}
-
 const STORAGE_PREFIX = 'glovebox.campgroundFilter'
 
-/** The localStorage key for a user's filter (or a signed-out visitor's). */
+/**
+ * The localStorage key where the old campground search kept a user's filter
+ * (or a signed-out visitor's); read once, into the suggestion filter.
+ */
 export function campgroundFilterKey(userId: string | undefined) {
   return userId ? `${STORAGE_PREFIX}.${userId}` : STORAGE_PREFIX
 }
@@ -212,7 +150,7 @@ export function parseCampgroundFilter(value: unknown): CampgroundFilter {
   }
 }
 
-/** The user's saved filter, or the default. */
+/** The filter the old campground search saved, or the default. */
 export function loadCampgroundFilter(
   userId: string | undefined,
 ): CampgroundFilter {
@@ -223,17 +161,5 @@ export function loadCampgroundFilter(
       : parseCampgroundFilter(JSON.parse(saved))
   } catch {
     return DEFAULT_CAMPGROUND_FILTER
-  }
-}
-
-/** Remember the user's filter on this device. */
-export function saveCampgroundFilter(
-  userId: string | undefined,
-  filter: CampgroundFilter,
-) {
-  try {
-    localStorage.setItem(campgroundFilterKey(userId), JSON.stringify(filter))
-  } catch {
-    // Private mode or storage blocked: the filter still applies until reload.
   }
 }

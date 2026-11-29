@@ -154,7 +154,6 @@ export function DayListPanel({
   menuDayId,
   onOpenDayMenu,
   presence,
-  onFindCampgrounds,
   campgroundPlaceIds,
 }: {
   trip: Trip
@@ -185,8 +184,6 @@ export function DayListPanel({
   onOpenDayMenu?: OpenDayMenu
   /** Who else is editing which stop or day, from usePresence. */
   presence?: PresenceIndex
-  /** Offers campgrounds near the end of each day but the last. */
-  onFindCampgrounds?: (dayId: string) => void
   /** Places that are campgrounds, to show a day's overnight campground. */
   campgroundPlaceIds?: ReadonlySet<number>
 }) {
@@ -360,10 +357,9 @@ export function DayListPanel({
               }
               editors={presence?.days.get(day.dayId)}
               stopEditors={presence?.stops}
-              onFindCampgrounds={
-                i < summary.days.length - 1 ? onFindCampgrounds : undefined
+              campgroundPlaceIds={
+                i < summary.days.length - 1 ? campgroundPlaceIds : undefined
               }
-              campgroundPlaceIds={campgroundPlaceIds}
             />
           ))}
         </ol>
@@ -425,7 +421,6 @@ function DayCard({
   promptEnd,
   editors,
   stopEditors,
-  onFindCampgrounds,
   campgroundPlaceIds,
 }: {
   summary: DaySummary
@@ -457,7 +452,6 @@ function DayCard({
   /** Others editing stops, by stop id. */
   stopEditors?: Map<string, Peer[]>
   /** Not for the trip's last day. */
-  onFindCampgrounds?: (dayId: string) => void
   campgroundPlaceIds?: ReadonlySet<number>
 }) {
   const headingId = `day-${summary.dayId}`
@@ -542,12 +536,8 @@ function DayCard({
         <TripEndPrompt kind="end" onSetTripEnd={onSetTripEnd} />
       )}
 
-      {onFindCampgrounds && (
-        <Overnight
-          stops={stops}
-          campgroundPlaceIds={campgroundPlaceIds}
-          onFind={() => onFindCampgrounds(summary.dayId)}
-        />
+      {campgroundPlaceIds && (
+        <Overnight stops={stops} campgroundPlaceIds={campgroundPlaceIds} />
       )}
 
       {onAddStop && (
@@ -571,40 +561,21 @@ function DayCard({
   )
 }
 
-/**
- * Where the day ends for the night: its overnight campground, when its last
- * stop was added from one, and a way to look for campgrounds near it.
- */
+/** Where the day ends for the night, when its last stop is a campground. */
 function Overnight({
   stops,
   campgroundPlaceIds,
-  onFind,
 }: {
   stops: Stop[]
-  campgroundPlaceIds?: ReadonlySet<number>
-  onFind: () => void
+  campgroundPlaceIds: ReadonlySet<number>
 }) {
   const last = stops.findLast((s) => !s.skipped)
-  if (!last) return null
-  const camping =
-    last.place_id !== null && (campgroundPlaceIds?.has(last.place_id) ?? false)
+  if (last?.place_id == null || !campgroundPlaceIds.has(last.place_id))
+    return null
   return (
     <p className="day-overnight">
-      {camping && (
-        <span>
-          <span aria-hidden="true">⛺</span> Overnight at{' '}
-          <strong>{last.name}</strong>
-        </span>
-      )}
-      <button type="button" className="day-find-campgrounds" onClick={onFind}>
-        {camping ? (
-          'Find other campgrounds'
-        ) : (
-          <>
-            <span aria-hidden="true">⛺</span> Find campgrounds
-          </>
-        )}
-      </button>
+      <span aria-hidden="true">⛺</span> Overnight at{' '}
+      <strong>{last.name}</strong>
     </p>
   )
 }

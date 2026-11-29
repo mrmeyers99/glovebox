@@ -6,8 +6,9 @@
 // with those; tiles our own request failed for, only when the toggle is
 // turned off and on. Tiles already answered aren't asked for again,
 // so editing the route only fetches the tiles it newly passes through.
-// useTileSuggestions does the same for any set of tiles and kind of place,
-// such as the campgrounds near a day's last stop.
+// Campgrounds are asked for separately (the function answers one kind at a
+// time), only while they are shown. useTileSuggestions does the same for any
+// set of tiles and kind of place.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { corridorTiles, type LatLng } from '../lib/corridor'
@@ -56,10 +57,28 @@ export function tilesKeyOf(tiles: Iterable<string>) {
 export function useSuggestions(
   lines: LatLng[][],
   enabled: boolean,
+  campgrounds = false,
 ): SuggestionsState {
   // Changes only when the set of tiles does, not on every route update.
   const tilesKey = useMemo(() => tilesKeyOf(corridorTiles(lines)), [lines])
-  return useTileSuggestions(tilesKey, 'attraction', enabled)
+  const attractions = useTileSuggestions(tilesKey, 'attraction', enabled)
+  const camps = useTileSuggestions(
+    tilesKey,
+    'campground',
+    enabled && campgrounds,
+  )
+  return useMemo(() => mergeStates(attractions, camps), [attractions, camps])
+}
+
+/** Two kinds of place as one, best first. */
+function mergeStates(a: SuggestionsState, b: SuggestionsState) {
+  if (b === OFF) return a
+  return {
+    places: [...a.places, ...b.places].sort(bestFirst),
+    pending: a.pending + b.pending,
+    failed: a.failed + b.failed,
+    error: a.error || b.error,
+  }
 }
 
 /**
