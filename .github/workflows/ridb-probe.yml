@@ -10,3 +10,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/ridb-probe/probe.py
+        env:
+          RIDB_API_KEY: ${{ secrets.RIDB_API_KEY }}

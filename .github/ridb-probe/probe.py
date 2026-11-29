@@ -1,106 +1,85 @@
-# Temporary: inspect RIDB's schema and the test corridor's federal campgrounds.
-import json, os, sys, zipfile, collections, urllib.request
+# Temporary: inspect RIDB's API and export.
+import json, os, re, zipfile, collections, urllib.request, urllib.error
 
-def get(url, path):
-    req = urllib.request.Request(url, headers={'User-Agent': 'glovebox-probe'})
-    with urllib.request.urlopen(req, timeout=300) as r, open(path, 'wb') as f:
-        f.write(r.read())
+KEY = os.environ.get('RIDB_API_KEY', '')
 
-def section(title):
-    print('\n=====', title, '=====', flush=True)
-
-for u in ['https://ridb.recreation.gov/api/v1/swagger.json', 'https://ridb.recreation.gov/docs/swagger.json']:
+def fetch(url, headers=None):
+    req = urllib.request.Request(url, headers={'User-Agent': 'glovebox-probe', **(headers or {})})
     try:
-        get(u, 'swagger.json')
-        sw = json.load(open('swagger.json'))
-        section('swagger ' + u)
-        for p, ops in sw.get('paths', {}).items():
-            if 'facilit' in p or 'campsite' in p:
-                for m, op in ops.items():
-                    print(m.upper(), p, [ (x.get('name'), x.get('in'), x.get('type') or x.get('schema',{}).get('type'), (x.get('description') or '')[:80]) for x in op.get('parameters', [])])
-        defs = sw.get('definitions') or sw.get('components', {}).get('schemas', {})
-        for name, d in defs.items():
-            if any(k in name.lower() for k in ['facility', 'campsite', 'media', 'link', 'attribute', 'equipment', 'organization', 'metadata']):
-                print('DEF', name, json.dumps({k: (v.get('type'), v.get('$ref') or v.get('items', {}).get('$ref'), (v.get('description') or '')[:60]) for k, v in d.get('properties', {}).items()}))
-        print('INFO', json.dumps(sw.get('info'))[:1500])
-        break
-    except Exception as e:
-        print('swagger failed', u, e)
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return r.status, r.read(), dict(r.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), dict(e.headers)
 
-for u in ['https://ridb.recreation.gov/landing', 'https://ridb.recreation.gov/docs']:
-    try:
-        get(u, 'page.html')
-        t = open('page.html', encoding='utf-8', errors='replace').read()
-        import re
-        text = re.sub(r'<[^>]+>', ' ', t)
-        text = re.sub(r'\s+', ' ', text)
-        for kw in ['rate', 'limit', 'terms', 'Terms', 'license', 'public domain', 'attribut']:
-            for m in re.finditer(kw, text):
-                print(u, kw, '::', text[max(0, m.start()-200):m.start()+300])
-                break
-    except Exception as e:
-        print('page failed', u, e)
+def section(t): print('\n=====', t, '=====', flush=True)
 
-get('https://ridb.recreation.gov/downloads/RIDBFullExport_V1_JSON.zip', 'ridb.zip')
+section('docs html')
+s, body, h = fetch('https://ridb.recreation.gov/docs')
+t = body.decode('utf-8', 'replace')
+print(s, len(t), re.findall(r'(?:src|href)="([^"]+)"', t)[:40])
+for u in re.findall(r'(?:src|href)="([^"]+\.(?:js|json|yaml))"', t):
+    full = u if u.startswith('http') else 'https://ridb.recreation.gov' + ('' if u.startswith('/') else '/') + u
+    s2, b2, _ = fetch(full)
+    txt = b2.decode('utf-8', 'replace')
+    print('ASSET', full, s2, len(txt))
+    for m in re.finditer(r'(swagger[^"\']{0,80}|/api/v1/[^"\'\s]{0,80}|rate limit[^"\']{0,200}|requests per minute[^"\']{0,100})', txt):
+        print('  ', m.group(0)[:200])
+for u in ['https://ridb.recreation.gov/api/v1/swagger.yaml', 'https://ridb.recreation.gov/swagger.json', 'https://ridb.recreation.gov/api/docs/swagger.json', 'https://ridb.recreation.gov/api/v1/openapi.json', 'https://ridb.recreation.gov/docs/openapi.json']:
+    s, b, _ = fetch(u); print('TRY', u, s, b[:200])
+
+section('api without key')
+for p in ['facilities?limit=1', 'facilities/233467', 'facilities/233467/campsites?limit=1', 'facilities/233467/attributes', 'facilities/233467/amenities', 'campsites/1/attributes']:
+    s, b, h = fetch('https://ridb.recreation.gov/api/v1/' + p)
+    print(p, s, b[:300])
+
+if KEY:
+    section('api with key')
+    H = {'apikey': KEY, 'Accept': 'application/json'}
+    def api(p):
+        s, b, h = fetch('https://ridb.recreation.gov/api/v1/' + p, H)
+        print('GET', p, s, {k: v for k, v in h.items() if 'limit' in k.lower() or 'rate' in k.lower()})
+        try: return json.loads(b)
+        except Exception: print(b[:500]); return None
+    d = api('facilities?latitude=42.75&longitude=-97.25&radius=25&limit=50&full=true')
+    if d:
+        print('TOP', list(d.keys()), json.dumps(d.get('METADATA')))
+        for f in d.get('RECDATA', []):
+            print('FAC', f.get('FacilityID'), f.get('FacilityTypeDescription'), f.get('FacilityName'), f.get('FacilityLatitude'), f.get('FacilityLongitude'), sorted(k for k, v in f.items() if isinstance(v, list)))
+        camp = next((f for f in d.get('RECDATA', []) if f.get('FacilityID') == '233467'), None) or (d.get('RECDATA') or [None])[0]
+        print('FULL', json.dumps(camp)[:8000])
+    d = api('facilities/233467/campsites?limit=3')
+    if d: print('SITES', json.dumps(d)[:6000])
+    api('facilities/233467/attributes')
+    api('facilities?latitude=42.75&longitude=-97.25&radius=25&limit=50&activity=9')
+    d = api('facilities?latitude=42.75&longitude=-97.25&radius=25&limit=2&offset=2')
+    if d: print('META2', json.dumps(d.get('METADATA')))
+
+section('export attribute entity types')
+s, b, _ = fetch('https://ridb.recreation.gov/downloads/RIDBFullExport_V1_JSON.zip')
+open('ridb.zip', 'wb').write(b)
 z = zipfile.ZipFile('ridb.zip')
-section('zip files')
-for i in z.infolist():
-    print(i.filename, i.file_size)
-
 def load(name):
     for i in z.infolist():
-        if i.filename.lower().endswith(name.lower()):
+        if i.filename == name:
             data = json.loads(z.read(i).decode('utf-8-sig'))
             return data.get('RECDATA', data) if isinstance(data, dict) else data
-    print('missing', name); return []
-
-fac = load('Facilities_API_v1.json')
-section('facility types')
-print(collections.Counter(f.get('FacilityTypeDescription') for f in fac).most_common(40))
-south, north, west, east = 41.5, 44.5, -99.5, -91.0
-camps = [f for f in fac if f.get('FacilityTypeDescription') == 'Campground'
-         and south <= float(f.get('FacilityLatitude') or 0) < north
-         and west <= float(f.get('FacilityLongitude') or 0) < east]
-section('corridor bbox campgrounds: %d' % len(camps))
-for f in camps:
-    print(json.dumps({k: f.get(k) for k in ['FacilityID', 'FacilityName', 'FacilityLatitude', 'FacilityLongitude', 'Reservable', 'Enabled', 'FacilityReservationURL', 'ParentOrgID', 'LastUpdatedDate']}))
-section('sample facility')
-s = camps[0] if camps else fac[0]
-print(json.dumps(s)[:6000])
-ids = {str(f['FacilityID']) for f in camps}
-sites = load('Campsites_API_v1.json')
-section('campsite sample + types')
-print(json.dumps(sites[0])[:2000])
-print(collections.Counter(c.get('CampsiteType') for c in sites).most_common(50))
-csites = [c for c in sites if str(c.get('FacilityID')) in ids]
-print('corridor campsites', len(csites), collections.Counter(str(c.get('FacilityID')) for c in csites).most_common(60))
-siteids = {str(c['CampsiteID']) for c in csites}
 attrs = load('CampsiteAttributes_API_v1.json')
-section('attribute sample + names')
-print(json.dumps(attrs[:3]))
-names = collections.Counter(a.get('AttributeName') for a in attrs)
-print(names.most_common(120))
-cattrs = [a for a in attrs if str(a.get('EntityID') or a.get('CampsiteID')) in siteids]
-byname = collections.defaultdict(collections.Counter)
-for a in cattrs:
-    byname[a.get('AttributeName')][str(a.get('AttributeValue'))] += 1
-for n, c in sorted(byname.items(), key=lambda x: -sum(x[1].values()))[:60]:
-    print('CATTR', n, c.most_common(12))
-eq = load('PermittedEquipment_API_v1.json')
-section('equipment')
-print(json.dumps(eq[:3]))
-print(collections.Counter(e.get('EquipmentName') for e in eq).most_common(40))
-for fname in ['Media_API_v1.json', 'Links_API_v1.json', 'Organizations_API_v1.json', 'OrgEntities_API_v1.json', 'FacilityAddresses_API_v1.json']:
-    rows = load(fname)
-    section(fname)
-    print(json.dumps(rows[:2])[:2000])
-    if fname.startswith('Media'):
-        cm = [m for m in rows if str(m.get('EntityID')) in ids]
-        print('corridor media', len(cm), collections.Counter((m.get('EntityType'), m.get('MediaType'), m.get('IsPrimary')) for m in cm))
-        print(json.dumps(cm[:3]))
-    if fname.startswith('Links'):
-        print(collections.Counter(l.get('LinkType') for l in rows).most_common(20))
-# facility-level attributes, if any
-for i in z.infolist():
-    if 'ttribute' in i.filename or 'menit' in i.filename:
-        print('ATTRFILE', i.filename)
+print(collections.Counter(a.get('EntityType') for a in attrs))
+for n in ['FLUSH TOILETS', 'SHOWERS', 'DUMP STATION', 'DRINKING WATER', 'Shower/Bath Type', 'Electricity Hookup', 'VAULT TOILETS']:
+    print(n, collections.Counter(a.get('EntityType') for a in attrs if a.get('AttributeName') == n))
+sites = load('Campsites_API_v1.json')
+print('TypeOfUse', collections.Counter(c.get('TypeOfUse') for c in sites))
+fac = {f['FacilityID']: f for f in load('Facilities_API_v1.json')}
+sitefac = {c['CampsiteID']: c['FacilityID'] for c in sites}
+ids = ['233467', '233561', '233594', '233642', '233697', '255134', '233412', '10074384', '10290016', '234694']
+fa = collections.defaultdict(collections.Counter)
+for a in attrs:
+    fid = sitefac.get(a.get('EntityID')) if a.get('EntityType') == 'Campsite' else a.get('EntityID')
+    if fid in ids: fa[fid][(a.get('AttributeName'), a.get('AttributeValue'))] += 1
+for fid in ids:
+    f = fac.get(fid, {})
+    print('\nFACILITY', fid, f.get('FacilityName'), 'sites:', collections.Counter((c.get('CampsiteType'), c.get('TypeOfUse')) for c in sites if c['FacilityID'] == fid))
+    print('  ', [(k, v) for k, v in fa[fid].most_common(80) if k[0] not in ('Checkin Time', 'Checkout Time', 'Max Num of People', 'Min Num of People', 'Site Length', 'Driveway Length', 'Max Vehicle Length', 'Site Width')])
+    print('  fee:', f.get('FacilityUseFeeDescription', '')[:300], '| desc:', re.sub('<[^>]+>', ' ', f.get('FacilityDescription', ''))[:600])
+links = load('Links_API_v1.json')
+print('LINKS', [l for l in links if l.get('EntityID') in ids][:10])
