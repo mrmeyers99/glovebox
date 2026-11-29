@@ -30,13 +30,17 @@ const mocks = vi.hoisted(() => ({
     failed: 0,
     error: false,
   } as SuggestionsState,
-  calls: [] as [LatLng[][], boolean][],
+  calls: [] as [LatLng[][], boolean, boolean | undefined][],
   mapProps: [] as Record<string, unknown>[],
 }))
 
 vi.mock('./useSuggestions', () => ({
-  useSuggestions: (lines: LatLng[][], enabled: boolean) => {
-    mocks.calls.push([lines, enabled])
+  useSuggestions: (
+    lines: LatLng[][],
+    enabled: boolean,
+    campgrounds?: boolean,
+  ) => {
+    mocks.calls.push([lines, enabled, campgrounds])
     return mocks.state
   },
 }))
@@ -91,37 +95,6 @@ const renderPanel = () =>
     />,
   )
 
-describe('MapPanel campgrounds', () => {
-  it("offers campgrounds near a day's last stop, and highlights a search", async () => {
-    const onFind = vi.fn()
-    const layer = { center: [44, -103], dayNumber: 1, places: [] }
-    render(
-      <MapPanel
-        days={[]}
-        stops={[]}
-        summary={summary}
-        selection={null}
-        onSelectStop={() => {}}
-        campgrounds={layer as never}
-        findCampgrounds={{ stopName: 'Custer', onFind }}
-      />,
-    )
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Campgrounds near Custer' }),
-    )
-    expect(onFind).toHaveBeenCalled()
-    expect(mocks.mapProps.at(-1)?.campgrounds).toBe(layer)
-  })
-
-  it('offers nothing without a last stop selected', async () => {
-    renderPanel()
-    await screen.findByTestId('trip-map')
-    expect(
-      screen.queryByRole('button', { name: /Campgrounds near/ }),
-    ).toBeNull()
-  })
-})
-
 describe('MapPanel suggestions', () => {
   it('turns suggestions on and off with the toggle', async () => {
     renderPanel()
@@ -134,6 +107,7 @@ describe('MapPanel suggestions', () => {
         ],
       ],
       false,
+      true,
     ])
     fireEvent.click(toggle)
     expect(mocks.calls.at(-1)?.[1]).toBe(true)
@@ -230,10 +204,11 @@ describe('MapPanel suggestion filters', () => {
     category: string,
     percentile: number,
     lat = 40,
+    kind: 'attraction' | 'campground' = 'attraction',
   ) => ({
     id,
     name: `Place ${id}`,
-    kind: 'attraction' as const,
+    kind,
     category,
     lat,
     lng: -100,
@@ -361,5 +336,57 @@ describe('MapPanel suggestion filters', () => {
       </AuthContext.Provider>,
     )
     expect(shownIds()).toEqual([2])
+  })
+
+  it('shows campgrounds as a category, with their own filters', async () => {
+    const camp = {
+      ...suggestion(4, 'tourism=camp_site', 0.5, 40, 'campground'),
+      amenities: { showers: false },
+    } as unknown as (typeof places)[number]
+    mocks.state = { ...mocks.state, places: [...places, camp] }
+    renderAs('u1')
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: 'Suggestions' }),
+    )
+    expect(shownIds()).toEqual([1, 2, 3, 4])
+    expect(mocks.calls.at(-1)?.[2]).toBe(true)
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Showers' }))
+    expect(shownIds()).toEqual([1, 2, 3])
+    expect(
+      screen.getByText(/those that don't say are still shown/),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Showers' }))
+    expect(shownIds()).toEqual([1, 2, 3, 4])
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Campgrounds' }))
+    expect(mocks.calls.at(-1)?.[2]).toBe(false)
+    expect(shownIds()).toEqual([1, 2, 3])
+    expect(screen.queryByRole('checkbox', { name: 'Showers' })).toBeNull()
+  })
+
+  it('sets every campground filter', async () => {
+    renderAs('u1')
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: 'Suggestions' }),
+    )
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tents' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Hookups' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Free' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Run by' }), {
+      target: { value: 'public' },
+    })
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Only campgrounds that say so' }),
+    )
+    expect(
+      JSON.parse(localStorage.getItem(filterStorageKey('u1'))!).campground,
+    ).toEqual({
+      amenities: ['tents', 'hookups'],
+      free: true,
+      ownership: 'public',
+      confirmedOnly: true,
+    })
+    expect(screen.queryByText(/those that don't say/)).toBeNull()
   })
 })

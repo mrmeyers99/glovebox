@@ -1,7 +1,14 @@
 import {
+  AMENITY_FILTERS,
+  isFilteringCampgrounds,
+  type AmenityFilter,
+  type CampgroundFilter,
+} from '../lib/campgrounds'
+import {
   CATEGORY_GROUPS,
   DISTANCE_OPTIONS,
   isFiltering,
+  showsCampgrounds,
   type CategoryGroup,
   type SuggestionFilter,
 } from '../lib/suggestionFilters'
@@ -57,6 +64,12 @@ export function SuggestionFilters({
           </label>
         ))}
       </fieldset>
+      {showsCampgrounds(filter) && (
+        <CampgroundFilters
+          filter={filter.campground}
+          onChange={(campground) => onChange({ ...filter, campground })}
+        />
+      )}
       <label className="map-filters-distance">
         Distance from route
         <select
@@ -86,5 +99,82 @@ export function SuggestionFilters({
         Top picks only
       </label>
     </details>
+  )
+}
+
+/** What campgrounds must offer: amenities, fee and who runs them. */
+export function CampgroundFilters({
+  filter,
+  onChange,
+}: {
+  filter: CampgroundFilter
+  onChange: (filter: CampgroundFilter) => void
+}) {
+  const toggle = (id: AmenityFilter, on: boolean) => {
+    const picked = new Set(filter.amenities)
+    if (on) picked.add(id)
+    else picked.delete(id)
+    onChange({
+      ...filter,
+      // Kept in panel order, so the saved filter doesn't depend on clicks.
+      amenities: AMENITY_FILTERS.map((a) => a.id).filter((id) =>
+        picked.has(id),
+      ),
+    })
+  }
+  return (
+    <fieldset className="campground-filters">
+      <legend>Campgrounds must have</legend>
+      {AMENITY_FILTERS.map((amenity) => (
+        <label key={amenity.id}>
+          <input
+            type="checkbox"
+            checked={filter.amenities.includes(amenity.id)}
+            onChange={(e) => toggle(amenity.id, e.target.checked)}
+          />
+          {amenity.label}
+        </label>
+      ))}
+      <label>
+        <input
+          type="checkbox"
+          checked={filter.free}
+          onChange={(e) => onChange({ ...filter, free: e.target.checked })}
+        />
+        Free
+      </label>
+      <label>
+        Run by
+        <select
+          value={filter.ownership}
+          onChange={(e) =>
+            onChange({
+              ...filter,
+              ownership: e.target.value as CampgroundFilter['ownership'],
+            })
+          }
+        >
+          <option value="any">Anyone</option>
+          <option value="public">Public (parks, forests)</option>
+          <option value="private">Private</option>
+        </select>
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={filter.confirmedOnly}
+          onChange={(e) =>
+            onChange({ ...filter, confirmedOnly: e.target.checked })
+          }
+        />
+        Only campgrounds that say so
+      </label>
+      {isFilteringCampgrounds(filter) && !filter.confirmedOnly && (
+        <p className="campground-filters-hint">
+          Most campgrounds don't list everything, so those that don't say are
+          still shown.
+        </p>
+      )}
+    </fieldset>
   )
 }

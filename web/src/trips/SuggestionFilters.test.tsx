@@ -56,6 +56,7 @@ describe('SuggestionFilters', () => {
         'historic',
         'entertainment',
         'viewpoints',
+        'campgrounds',
       ],
     })
     cleanup()

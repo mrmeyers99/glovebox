@@ -10,12 +10,17 @@ import {
 } from './useSuggestions'
 
 const fetchSuggestions =
-  vi.fn<(tiles: readonly string[]) => Promise<SuggestionsResult>>()
+  vi.fn<
+    (tiles: readonly string[], kind?: string) => Promise<SuggestionsResult>
+  >()
 
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 vi.mock('../lib/suggestions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/suggestions')>()),
-  fetchSuggestions: (tiles: readonly string[]) => fetchSuggestions(tiles),
+  fetchSuggestions: (tiles: readonly string[], kind: string) =>
+    kind === 'attraction'
+      ? fetchSuggestions(tiles)
+      : fetchSuggestions(tiles, kind),
 }))
 
 const route: LatLng[][] = [
@@ -259,6 +264,24 @@ describe('useSuggestions', () => {
     rerender({ lines: route, enabled: false })
     await act(async () => reject(new Error('late')))
     rerender({ lines: route, enabled: true })
+    expect(result.current.error).toBe(false)
+  })
+
+  it('asks for campgrounds too while they are shown, merged best first', async () => {
+    fetchSuggestions.mockImplementation((_tiles, kind) =>
+      kind === 'campground'
+        ? answer({
+            places: [{ ...place(2, tiles[0], 0.9), kind: 'campground' }],
+            pending: [tiles[1]],
+          })
+        : answer({ places: [place(1, tiles[0], 0.5)], failed: [tiles[1]] }),
+    )
+    const { result } = renderHook(() => useSuggestions(route, true, true))
+    await advance(SUGGESTIONS_DEBOUNCE_MS)
+    expect(fetchSuggestions).toHaveBeenCalledWith(tiles, 'campground')
+    expect(result.current.places.map((p) => p.id)).toEqual([2, 1])
+    expect(result.current.pending).toBe(1)
+    expect(result.current.failed).toBe(1)
     expect(result.current.error).toBe(false)
   })
 })

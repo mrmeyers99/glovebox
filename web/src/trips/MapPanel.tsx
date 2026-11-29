@@ -13,11 +13,11 @@ import {
   isFiltering,
   loadFilter,
   saveFilter,
+  showsCampgrounds,
   type SuggestionFilter,
 } from '../lib/suggestionFilters'
 import type { Suggestion } from '../lib/suggestions'
 import type { TripSummary } from '../lib/tripMath'
-import type { CampgroundLayer } from './CampgroundMarkers'
 import type { StopSelection } from './mapView'
 import { SuggestionFilters } from './SuggestionFilters'
 import { useSuggestions, type SuggestionsState } from './useSuggestions'
@@ -33,8 +33,6 @@ export function MapPanel({
   onSelectStop,
   onAddStopAt,
   onAddSuggestion,
-  campgrounds,
-  findCampgrounds,
 }: {
   days: readonly Day[]
   stops: readonly Stop[]
@@ -46,10 +44,6 @@ export function MapPanel({
   onAddStopAt?: (point: LatLng) => void
   /** Owners and editors: add a suggested place as a stop. */
   onAddSuggestion?: (place: Suggestion) => void
-  /** An open campground search, highlighted on the map. */
-  campgrounds?: CampgroundLayer | null
-  /** Offered while a day's last stop is selected. */
-  findCampgrounds?: { stopName: string; onFind: () => void } | null
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const hasSize = useHasSize(ref)
@@ -57,11 +51,13 @@ export function MapPanel({
   const [showSkipped, setShowSkipped] = useState(false)
   const [showSuggestions, setShowSuggestions] = useState(false)
   const lines = useMemo(() => legLines(summary.legs), [summary])
-  const suggestions = useSuggestions(lines, showSuggestions)
-  const { filter, setFilter, shown } = useSuggestionFilter(
-    suggestions.places,
+  const { filter, setFilter } = useSuggestionFilter()
+  const suggestions = useSuggestions(
     lines,
+    showSuggestions,
+    showsCampgrounds(filter),
   )
+  const shown = useFilteredSuggestions(suggestions.places, lines, filter)
 
   return (
     <div ref={ref} className="map-panel">
@@ -80,7 +76,6 @@ export function MapPanel({
             onAddSuggestion={onAddSuggestion}
             suggestions={shown}
             corridor={lines}
-            campgrounds={campgrounds}
           />
           <div className="map-toggles">
             <label className="map-toggle">
@@ -108,16 +103,6 @@ export function MapPanel({
               />
             )}
             <SuggestionsNote state={suggestions} shown={shown.length} />
-            {findCampgrounds && (
-              <button
-                type="button"
-                className="map-find-campgrounds"
-                onClick={findCampgrounds.onFind}
-              >
-                <span aria-hidden="true">⛺</span> Campgrounds near{' '}
-                {findCampgrounds.stopName}
-              </button>
-            )}
           </div>
         </Suspense>
       )}
@@ -149,12 +134,8 @@ export function SuggestionsNote({
   )
 }
 
-/**
- * The signed-in user's suggestion filter (remembered on this device) and the
- * places that pass it. Filtering is over the places already fetched, so
- * changing it makes no requests.
- */
-function useSuggestionFilter(places: readonly Suggestion[], lines: Point[][]) {
+/** The signed-in user's suggestion filter, remembered on this device. */
+function useSuggestionFilter() {
   const userId = useAuth().session?.user.id
   const [saved, setSaved] = useState(() => ({
     userId,
@@ -166,6 +147,19 @@ function useSuggestionFilter(places: readonly Suggestion[], lines: Point[][]) {
     setSaved({ userId, filter: next })
     saveFilter(userId, next)
   }
+  return { filter, setFilter }
+}
+
+/**
+ * The places that pass `filter`. Filtering is over the places already
+ * fetched, so changing it makes no requests (other than for campgrounds,
+ * when they are turned on).
+ */
+function useFilteredSuggestions(
+  places: readonly Suggestion[],
+  lines: Point[][],
+  filter: SuggestionFilter,
+) {
   // Distances are only worked out while a distance limit is set.
   const byDistance = filter.maxDistanceKm !== null
   const distances = useMemo(
@@ -184,7 +178,7 @@ function useSuggestionFilter(places: readonly Suggestion[], lines: Point[][]) {
         : places,
     [places, distances, filter],
   )
-  return { filter, setFilter, shown }
+  return shown
 }
 
 /** Becomes true (and stays true) once the element has a non-zero size. */

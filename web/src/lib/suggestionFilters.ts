@@ -1,9 +1,18 @@
 // Filters for the map's suggested places (issue #66): which kinds of place to
 // show, how far from the route, and whether only the best of each area.
+// Campgrounds are one of the kinds, with their own amenity filter.
 // Filtering happens over the places already fetched, so changing a filter
 // never asks the server for anything. Each user's choice is remembered on
 // this device.
 
+import {
+  DEFAULT_CAMPGROUND_FILTER,
+  isFilteringCampgrounds,
+  loadCampgroundFilter,
+  matchesCampgroundFilter,
+  parseCampgroundFilter,
+  type CampgroundFilter,
+} from './campgrounds'
 import type { Suggestion } from './suggestions'
 
 export const CATEGORY_GROUPS = [
@@ -13,6 +22,7 @@ export const CATEGORY_GROUPS = [
   { id: 'historic', label: 'Historic' },
   { id: 'entertainment', label: 'Entertainment' },
   { id: 'viewpoints', label: 'Viewpoints' },
+  { id: 'campgrounds', label: 'Campgrounds' },
 ] as const
 
 export type CategoryGroup = (typeof CATEGORY_GROUPS)[number]['id']
@@ -40,8 +50,12 @@ const GROUP_BY_CATEGORY: Record<string, CategoryGroup> = {
   'tourism=viewpoint': 'viewpoints',
 }
 
-/** The filter group of a category such as 'tourism=museum'. */
-export function categoryGroup(category: string): CategoryGroup {
+/** The filter group of a place, by its kind and category such as 'tourism=museum'. */
+export function categoryGroup(
+  category: string,
+  kind: Suggestion['kind'] = 'attraction',
+): CategoryGroup {
+  if (kind === 'campground') return 'campgrounds'
   if (Object.hasOwn(GROUP_BY_CATEGORY, category)) {
     return GROUP_BY_CATEGORY[category]
   }
@@ -70,12 +84,20 @@ export interface SuggestionFilter {
   categories: CategoryGroup[]
   maxDistanceKm: MaxDistance
   topPicksOnly: boolean
+  /** What campgrounds must offer, while campgrounds are shown. */
+  campground: CampgroundFilter
 }
 
 export const DEFAULT_FILTER: SuggestionFilter = {
   categories: CATEGORY_GROUPS.map((group) => group.id),
   maxDistanceKm: null,
   topPicksOnly: false,
+  campground: DEFAULT_CAMPGROUND_FILTER,
+}
+
+/** Whether `filter` shows campgrounds, which are fetched separately. */
+export function showsCampgrounds(filter: SuggestionFilter) {
+  return filter.categories.includes('campgrounds')
 }
 
 /** Whether `filter` hides anything that the default shows. */
@@ -83,7 +105,8 @@ export function isFiltering(filter: SuggestionFilter) {
   return (
     filter.categories.length < CATEGORY_GROUPS.length ||
     filter.maxDistanceKm !== null ||
-    filter.topPicksOnly
+    filter.topPicksOnly ||
+    isFilteringCampgrounds(filter.campground)
   )
 }
 
@@ -101,7 +124,9 @@ export function filterSuggestions(
   const max = filter.maxDistanceKm
   return places.filter(
     (place) =>
-      groups.has(categoryGroup(place.category)) &&
+      groups.has(categoryGroup(place.category, place.kind)) &&
+      (place.kind !== 'campground' ||
+        matchesCampgroundFilter(place.amenities, filter.campground)) &&
       (!filter.topPicksOnly || place.percentile >= TOP_PICK_PERCENTILE) &&
       (max === null || (distances.get(place.id) ?? 0) <= max),
   )
@@ -121,14 +146,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-/** A saved filter read back; anything unusable falls back to the default. */
-export function parseFilter(value: unknown): SuggestionFilter {
+/**
+ * A saved filter read back; anything unusable falls back to the default.
+ * A filter saved before campgrounds were one of the kinds (it has no
+ * `campground`) shows them, with `legacyCampground`: the filter the old
+ * campground search saved.
+ */
+export function parseFilter(
+  value: unknown,
+  legacyCampground: CampgroundFilter = DEFAULT_CAMPGROUND_FILTER,
+): SuggestionFilter {
   if (!isRecord(value)) return DEFAULT_FILTER
-  const { categories, maxDistanceKm, topPicksOnly } = value
+  const { categories, maxDistanceKm, topPicksOnly, campground } = value
+  const legacy = !isRecord(campground)
+  const picked = Array.isArray(categories)
+    ? [...categories, ...(legacy ? ['campgrounds'] : [])]
+    : null
   return {
-    categories: Array.isArray(categories)
+    categories: picked
       ? CATEGORY_GROUPS.map((group) => group.id).filter((id) =>
-          categories.includes(id),
+          picked.includes(id),
         )
       : DEFAULT_FILTER.categories,
     maxDistanceKm: isDistance(maxDistanceKm)
@@ -138,6 +175,7 @@ export function parseFilter(value: unknown): SuggestionFilter {
       typeof topPicksOnly === 'boolean'
         ? topPicksOnly
         : DEFAULT_FILTER.topPicksOnly,
+    campground: legacy ? legacyCampground : parseCampgroundFilter(campground),
   }
 }
 
@@ -145,7 +183,9 @@ export function parseFilter(value: unknown): SuggestionFilter {
 export function loadFilter(userId: string | undefined): SuggestionFilter {
   try {
     const saved = localStorage.getItem(filterStorageKey(userId))
-    return saved === null ? DEFAULT_FILTER : parseFilter(JSON.parse(saved))
+    return saved === null
+      ? { ...DEFAULT_FILTER, campground: loadCampgroundFilter(userId) }
+      : parseFilter(JSON.parse(saved), loadCampgroundFilter(userId))
   } catch {
     return DEFAULT_FILTER
   }

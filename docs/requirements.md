@@ -161,9 +161,9 @@ Notes:
      counts, as a percentile within their area so the best stop on an empty stretch still
      shows. All sources allow storage; data is cached in our own tables (PostGIS).
    - **Campgrounds**: OpenStreetMap (`tourism=camp_site` / `caravan_site`), Recreation.gov
-     (RIDB) and NPS. Suggested near the end of each day rather than along the whole route,
-     filtered by tent/RV, hookups and showers, sorted by distance from the day's last stop.
-     Campgrounds inside a park inherit that park's attraction ranking. Reservations and
+     (RIDB) and NPS. Shown along the route like attractions, as the "Campgrounds" category
+     of the suggestion filter; while it is on, campgrounds can also be filtered by tents,
+     RVs, hookups, showers, fee and who runs them. Campgrounds inside a park inherit that park's attraction ranking. Reservations and
      availability link out to the operator.
    - **RIDB terms** ([API Access Agreement](https://ridb.recreation.gov/access-agreement-ridb),
      checked 2026-11): the data in RIDB's responses is provided by the U.S. Government and
