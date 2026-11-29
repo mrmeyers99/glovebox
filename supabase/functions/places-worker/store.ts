@@ -39,12 +39,14 @@ export interface TileStore {
   claim(limit: number): Promise<ClaimedTile[]>
   /**
    * Replaces the tile's places from `sources` (others are kept) and marks it
-   * 'done'. Returns the count.
+   * 'done', unless `done` is false (RIDB alone, when Overpass failed: the
+   * tile is then marked failed). Returns the count.
    */
   store(
     tileKey: string,
     places: StoredPlace[],
     sources: readonly PlaceSource[],
+    done?: boolean,
   ): Promise<number>
   /** Marks the tile 'failed', to retry at `retryAt`, if it's still being fetched. */
   fail(tileKey: string, error: string, retryAt: Date): Promise<void>
@@ -63,11 +65,12 @@ export function supabaseTileStore(
       if (error) throw error
       return (data ?? []) as ClaimedTile[]
     },
-    async store(tileKey, places, sources) {
+    async store(tileKey, places, sources, done = true) {
       const { data, error } = await client().rpc('store_place_tile', {
         p_tile_key: tileKey,
         p_places: places,
         p_sources: sources,
+        p_done: done,
       })
       if (error) throw error
       return Number(data)

@@ -9,9 +9,10 @@
 // Tiles never asked for before are queued as 'pending' (once, even when many
 // users ask at the same time). Existing tiles are left alone, so a 'done' tile
 // is never downgraded: the fill worker refreshes old 'done' tiles itself, and
-// they keep answering meanwhile. Places come from 'done' tiles only, ranked by
-// local percentile among the places in each tile and its neighbours; child
-// places whose parent is also suggested are left out. Done tiles whose places
+// they keep answering meanwhile. Places come from 'done' and 'failed' tiles
+// (a failed tile may have RIDB's campgrounds, or a failed refresh's old
+// places), ranked by local percentile among the places in each tile and its
+// neighbours; child places whose parent is also suggested are left out. Done tiles whose places
 // aren't all scored yet are listed in `scoring` (their scored places are
 // still returned). The client asks again for `pending` and `scoring` tiles
 // later.
@@ -63,9 +64,13 @@ export function createHandler({
     const { tiles, kind } = parseSuggestionsRequest(body)
 
     const statuses = await queue(tiles)
+    // Failed tiles can have places too (RIDB's, when Overpass failed).
     const done = tiles.filter((tile) => statuses.get(tile) === 'done')
+    const answered = tiles.filter((tile) =>
+      ['done', 'failed'].includes(statuses.get(tile) ?? ''),
+    )
     const [rows, scoringTiles] = await Promise.all([
-      load(supabase, rankingTiles(done), kind),
+      load(supabase, rankingTiles(answered), kind),
       scoring(supabase, done, kind),
     ])
     const response = shapeSuggestions(tiles, statuses, rows, scoringTiles)

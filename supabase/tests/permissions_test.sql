@@ -780,6 +780,43 @@ begin
   assert v_count = 0 and not exists (select 1 from public.places where tile_key = '10.0_10.0'),
     'an empty fill of both sources clears the tile';
 end $$;
+
+-- RIDB alone, after Overpass failed: the tile stays 'failed' (OSM is retried),
+-- RIDB campgrounds an earlier OSM fill merged aren't added again, and the
+-- failed tile's places are suggested.
+do $$
+declare
+  v_count integer;
+begin
+  insert into public.places (source, source_id, name, kind, category, location, tags)
+    values ('osm', 'way/30', 'Osm Camp', 'campground', 'tourism=camp_site',
+            extensions.st_point(10.3, 10.3, 4326)::extensions.geography,
+            '{"ridb": {"facility_id": "111"}}');
+  update public.place_tiles set status = 'failed', error = 'Overpass unavailable'
+   where tile_key = '10.0_10.0';
+  v_count := public.store_place_tile('10.0_10.0', '[
+    {"source": "ridb", "source_id": "111", "name": "Osm Camp", "kind": "campground",
+     "category": "tourism=camp_site", "lat": 10.3, "lng": 10.3},
+    {"source": "ridb", "source_id": "222", "name": "Ridb Camp", "kind": "campground",
+     "category": "tourism=camp_site", "lat": 10.31, "lng": 10.31}
+  ]', '{ridb}', false);
+  assert v_count = 1, 'stores only the RIDB campground OSM lacks: ' || v_count;
+  assert not exists (select 1 from public.places where source = 'ridb' and source_id = '111'),
+    'a RIDB campground merged into an OSM one is not added again';
+  assert exists (select 1 from public.places where source = 'osm' and source_id = 'way/30'),
+    'RIDB alone keeps the OSM places';
+  assert (select status from public.place_tiles where tile_key = '10.0_10.0') = 'failed'
+      and (select error from public.place_tiles where tile_key = '10.0_10.0') = 'Overpass unavailable',
+    'RIDB alone leaves the tile failed';
+  assert (select array_agg(tile_key) from public.scoring_place_tiles(array['10.0_10.0'], 'campground'))
+      = array['10.0_10.0'],
+    'a failed tile with unscored places is scoring';
+  update public.places set score = 0.1 where tile_key = '10.0_10.0';
+  assert (select array_agg(name order by name)
+      from public.suggestion_places(array['10.0_10.0'], 'campground')) = array['Osm Camp', 'Ridb Camp'],
+    'a failed tile''s places are suggested';
+  delete from public.places where tile_key = '10.0_10.0';
+end $$;
 reset role;
 
 do $$ begin perform pg_temp.act_as('alice'); end $$;

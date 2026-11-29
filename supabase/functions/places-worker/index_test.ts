@@ -21,6 +21,7 @@ Deno.env.set('CONTACT_EMAIL', 'ops@example.com')
 function memoryStore(due: string[], overrides: Partial<TileStore> = {}) {
   const stored = new Map<string, StoredPlace[]>()
   const sources = new Map<string, readonly string[]>()
+  const done = new Map<string, boolean>()
   const failed: { tileKey: string; error: string; retryAt: Date }[] = []
   const pauses: { until: Date; reason: string }[] = []
   const queue = [...due]
@@ -31,9 +32,10 @@ function memoryStore(due: string[], overrides: Partial<TileStore> = {}) {
         .map((tile_key) => ({ tile_key, attempts: 2 }))
       return Promise.resolve(tiles)
     },
-    store(tileKey, places, placeSources) {
+    store(tileKey, places, placeSources, isDone = true) {
       stored.set(tileKey, places)
       sources.set(tileKey, placeSources)
+      done.set(tileKey, isDone)
       return Promise.resolve(places.length)
     },
     fail(tileKey, error, retryAt) {
@@ -46,7 +48,7 @@ function memoryStore(due: string[], overrides: Partial<TileStore> = {}) {
     },
     ...overrides,
   }
-  return { store, stored, sources, failed, pauses, queue }
+  return { store, stored, sources, done, failed, pauses, queue }
 }
 
 function overpass(reply: () => Response = () => Response.json(fixture)) {
@@ -293,12 +295,15 @@ const RIDB_FACILITIES = {
 }
 
 /** Overpass and RIDB, told apart by host. */
-function overpassAndRidb(ridb: (url: URL) => Response) {
+function overpassAndRidb(
+  ridb: (url: URL) => Response,
+  overpassReply: () => Response = () => Response.json(fixture),
+) {
   const ridbRequests: URL[] = []
   const fetchFn = ((input: string) => {
     const url = new URL(input)
     if (url.host !== 'ridb.recreation.gov') {
-      return Promise.resolve(Response.json(fixture))
+      return Promise.resolve(overpassReply())
     }
     ridbRequests.push(url)
     return Promise.resolve(ridb(url))
@@ -350,6 +355,73 @@ Deno.test('stores OSM places alone when RIDB fails', async () => {
   assertEquals(
     stored.get('43.5_-98.5')!.some((p) => p.source === 'ridb'),
     false,
+  )
+})
+
+/** RIDB answering for tile 43.5_-98.5 (see RIDB_FACILITIES). */
+function ridbAnswers(url: URL): Response {
+  return url.pathname.endsWith('/facilities')
+    ? Response.json(RIDB_FACILITIES)
+    : url.pathname.includes('/501/')
+      ? Response.json(campsites)
+      : Response.json({ RECDATA: [] })
+}
+
+const overpassDown = () => new Response('busy', { status: 504 })
+
+Deno.test('stores RIDB campgrounds alone when Overpass fails', async () => {
+  const { store, stored, sources, done, failed, pauses } = memoryStore([
+    '43.5_-98.5',
+  ])
+  const { fetchFn } = overpassAndRidb(ridbAnswers, overpassDown)
+  const res = await run({ store, fetchFn, ridbApiKey: 'test-key' })
+  const body = await res.json()
+  assertEquals(body.tiles[0].status, 'failed')
+  assertEquals(body.tiles[0].overpass_unavailable, true)
+  assertEquals(pauses.length, 1)
+  // Stored without marking the tile done, then marked failed: OSM is retried.
+  assertEquals(done.get('43.5_-98.5'), false)
+  assertEquals(
+    failed.map((f) => f.tileKey),
+    ['43.5_-98.5'],
+  )
+  assertEquals(sources.get('43.5_-98.5'), ['ridb'])
+  assertEquals(
+    stored.get('43.5_-98.5')!.map((p) => [p.source, p.source_id, p.name]),
+    [
+      ['ridb', '501', 'Lake Mitchell Campground'],
+      ['ridb', '502', 'James River Camp'],
+    ],
+  )
+})
+
+Deno.test(
+  'still marks the tile failed when storing RIDB alone fails',
+  async () => {
+    const { store, failed } = memoryStore(['43.5_-98.5'], {
+      store: () => Promise.reject(new Error('database down')),
+    })
+    const { fetchFn } = overpassAndRidb(ridbAnswers, overpassDown)
+    const res = await run({ store, fetchFn, ridbApiKey: 'test-key' })
+    assertEquals((await res.json()).tiles[0].status, 'failed')
+    assertEquals(
+      failed.map((f) => f.tileKey),
+      ['43.5_-98.5'],
+    )
+  },
+)
+
+Deno.test('stores nothing when Overpass and RIDB both fail', async () => {
+  const { store, stored, failed } = memoryStore(['43.5_-98.5'])
+  const { fetchFn } = overpassAndRidb(
+    () => new Response('down', { status: 503 }),
+    overpassDown,
+  )
+  await run({ store, fetchFn, ridbApiKey: 'test-key' })
+  assertEquals(stored.size, 0)
+  assertEquals(
+    failed.map((f) => f.tileKey),
+    ['43.5_-98.5'],
   )
 })
 

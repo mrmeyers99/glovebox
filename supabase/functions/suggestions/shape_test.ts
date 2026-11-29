@@ -49,6 +49,21 @@ function row(fields: Partial<PlaceRow> = {}): PlaceRow {
 const statuses = (entries: Record<string, TileStatus>) =>
   new Map(Object.entries(entries))
 
+Deno.test("a failed tile's places are suggested, and it stays failed", () => {
+  const camp = row({ tile_key: FAR, source: 'ridb', kind: 'campground' })
+  const result = shapeSuggestions(
+    [FAR],
+    statuses({ [FAR]: 'failed' }),
+    [camp],
+    new Set([FAR]),
+  )
+  assertEquals(
+    result.places.map((p) => p.id),
+    [camp.id],
+  )
+  assertEquals([result.failed, result.scoring], [[FAR], []])
+})
+
 Deno.test('rankingTiles is each tile and its neighbours, once', () => {
   const keys = rankingTiles([A, B])
   assertEquals(keys.length, 12)

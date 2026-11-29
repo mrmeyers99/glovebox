@@ -63,7 +63,11 @@ export interface SuggestionsResponse {
   places: Suggestion[]
   /** Tiles queued or being fetched: ask again later. */
   pending: string[]
-  /** Tiles the worker couldn't fetch (it retries them with back-off). */
+  /**
+   * Tiles the worker couldn't fetch (it retries them with back-off). Their
+   * places so far, such as RIDB's campgrounds when Overpass failed, are in
+   * `places`.
+   */
   failed: string[]
   /**
    * Done tiles with places still waiting for a score: their scored places are
@@ -85,9 +89,9 @@ export function rankingTiles(tiles: Iterable<string>): string[] {
  * Builds the response for the requested `tiles`.
  *
  * @param statuses each tile's status; a tile missing here was just queued
- * @param rows scored places in 'done' tiles: the requested tiles and their
- *   neighbours, which are only used for ranking
- * @param scoringTiles done tiles that still have unscored places
+ * @param rows scored places in done and failed tiles: the requested tiles and
+ *   their neighbours, which are only used for ranking
+ * @param scoringTiles done or failed tiles that still have unscored places
  */
 export function shapeSuggestions(
   tiles: readonly string[],
@@ -97,12 +101,16 @@ export function shapeSuggestions(
 ): SuggestionsResponse {
   const pending: string[] = []
   const failed: string[] = []
+  // Tiles whose places are suggested: done ones, and failed ones (what they
+  // have so far).
   const done = new Set<string>()
   for (const tile of tiles) {
     const status = statuses.get(tile) ?? 'pending'
     if (status === 'done') done.add(tile)
-    else if (status === 'failed') failed.push(tile)
-    else pending.push(tile)
+    else if (status === 'failed') {
+      failed.push(tile)
+      done.add(tile)
+    } else pending.push(tile)
   }
 
   // A ride inside a theme park is shown as part of the park, not on its own.
@@ -132,7 +140,9 @@ export function shapeSuggestions(
     .sort(
       (a, b) => b.percentile - a.percentile || b.score - a.score || a.id - b.id,
     )
-  const scoring = [...done].filter((tile) => scoringTiles.has(tile))
+  const scoring = [...done].filter(
+    (tile) => scoringTiles.has(tile) && statuses.get(tile) === 'done',
+  )
   return { places, pending, failed, scoring }
 }
 
