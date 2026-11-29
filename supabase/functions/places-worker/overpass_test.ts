@@ -18,7 +18,9 @@ import {
 } from '../_shared/places/mod.ts'
 import {
   buildQuery,
+  errorText,
   fetchOverpass,
+  serverTimeoutMs,
   OVERPASS_SERVERS,
   OverpassUnavailableError,
   type OverpassElement,
@@ -305,7 +307,7 @@ Deno.test('fetchOverpass reports non-Error failures', async () => {
 })
 
 Deno.test(
-  'fetchOverpass gives each server a share of the time left',
+  'fetchOverpass gives the first server most of the time left',
   async () => {
     const timeouts: number[] = []
     const realTimeout = AbortSignal.timeout
@@ -320,13 +322,44 @@ Deno.test(
         fetchOverpass('q', {
           ...options,
           fetchFn,
-          deadline: 90_000,
+          deadline: 130_000,
           now: () => 0,
         }),
       )
     } finally {
       AbortSignal.timeout = realTimeout
     }
-    assertEquals(timeouts, [30_000, 45_000, 90_000])
+    assertEquals(timeouts, [90_000, 110_000, 130_000])
   },
 )
+
+Deno.test('serverTimeoutMs keeps time back for the servers after it', () => {
+  assertEquals(serverTimeoutMs(130_000, 3), 90_000)
+  assertEquals(serverTimeoutMs(40_000, 2), 20_000)
+  assertEquals(serverTimeoutMs(20_000, 1), 20_000)
+  // Short on time: an even share, as before.
+  assertEquals(serverTimeoutMs(30_000, 3), 10_000)
+})
+
+Deno.test('fetchOverpass says why a server refused', async () => {
+  const page =
+    '<html><head><style>p { x: 1 }</style></head><body><h1>Not Acceptable</h1>\n' +
+    '<p>An appropriate representation   was not found.</p></body></html>'
+  const { fetchFn } = fakeFetch({
+    'overpass-api.de': () => new Response(page, { status: 406 }),
+  })
+  const error = await assertRejects(() =>
+    fetchOverpass('q', { ...options, fetchFn, servers: [OVERPASS_SERVERS[0]] }),
+  )
+  assertStringIncludes(
+    String(error),
+    'overpass-api.de: HTTP 406: Not Acceptable An appropriate representation was not found.',
+  )
+})
+
+Deno.test('errorText is empty when the body cannot be read', async () => {
+  const response = new Response('x', { status: 502 })
+  await response.body!.cancel()
+  assertEquals(await errorText(response), '')
+  assertEquals(await errorText(new Response(null, { status: 502 })), '')
+})

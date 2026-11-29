@@ -50,8 +50,11 @@ import {
 import { inTile, retryDelayMs, tileBounds } from './tiles.ts'
 
 export const MAX_TILES_PER_RUN = 3
-/** No tile is started after this long into a run. */
-export const START_BEFORE_MS = 60_000
+/**
+ * No tile is started after this long into a run, so that each tile has at
+ * least 90 s for Overpass: overpass-api.de often takes 35-45 s to answer.
+ */
+export const START_BEFORE_MS = 40_000
 /** Overpass requests stop this long into a run (the platform limit is 150 s). */
 export const RUN_BUDGET_MS = 130_000
 

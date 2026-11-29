@@ -27,6 +27,14 @@ export const OVERPASS_SERVERS = [
 export const QUERY_TIMEOUT_S = 90
 
 /**
+ * Time kept back for each server after the one being asked. Only
+ * overpass-api.de reliably answers, and it often takes 35-45 s just to start
+ * (it queues busy requests), so the first server gets most of the time and
+ * the others are a quick last try.
+ */
+export const FALLBACK_MS = 20_000
+
+/**
  * OSM tags kept in places.tags: what the app shows or filters on (website,
  * opening hours, campground amenities) and what ranking reads. Others are
  * dropped to keep the cache small.
@@ -267,8 +275,9 @@ export interface FetchOptions {
 
 /**
  * Runs the query on each server in turn until one answers, and returns its
- * elements. Each server gets an even share of the time left before the
- * deadline. A server that refuses, times out, is rate-limiting (429) or
+ * elements. Each server gets the time left before the deadline minus
+ * FALLBACK_MS for each server after it (at least an even share), so the first
+ * one gets most of it. A server that refuses, times out, is rate-limiting (429) or
  * answers with a runtime error (Overpass sends those as a 200 with a
  * "remark") is skipped. Throws OverpassUnavailableError, listing each server's error, when none
  * answer.
@@ -297,13 +306,13 @@ export async function fetchOverpass(
       url.searchParams.set('data', query)
       const response = await fetchFn(url.toString(), {
         headers: { 'user-agent': userAgent, accept: 'application/json' },
-        // An even share of the time left, so a server that hangs leaves
-        // time for the ones after it; the last one gets the rest.
-        signal: AbortSignal.timeout(remaining / (servers.length - index)),
+        signal: AbortSignal.timeout(
+          serverTimeoutMs(remaining, servers.length - index),
+        ),
       })
       if (!response.ok) {
-        await response.body?.cancel()
-        throw new Error(`HTTP ${response.status}`)
+        const reason = await errorText(response)
+        throw new Error(`HTTP ${response.status}${reason ? `: ${reason}` : ''}`)
       }
       const body = await response.json()
       if (
@@ -324,9 +333,36 @@ export async function fetchOverpass(
   )
 }
 
+/**
+ * How long to wait for a server with `remaining` ms left and `left` servers
+ * to try (this one included): all but FALLBACK_MS for each later server, and
+ * never less than an even share; the last one gets the rest.
+ */
+export function serverTimeoutMs(remaining: number, left: number): number {
+  return Math.max(remaining - FALLBACK_MS * (left - 1), remaining / left)
+}
+
 /** No Overpass server answered: they're busy, down or refusing us. */
 export class OverpassUnavailableError extends Error {
   override name = 'OverpassUnavailableError'
+}
+
+/**
+ * The start of an error page's text, tags and spacing removed, so that a
+ * refusal (such as overpass-api.de's HTTP 406) says why in the tile's error.
+ */
+export async function errorText(response: Response): Promise<string> {
+  try {
+    const text = await response.text()
+    return text
+      .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 200)
+  } catch {
+    return ''
+  }
 }
 
 function host(url: string): string {
