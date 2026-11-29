@@ -1,7 +1,13 @@
 import { assertEquals, assertStringIncludes } from '@std/assert'
 import type { OverpassElement } from './overpass.ts'
 import type { RidbCampground } from './ridb.ts'
-import { formatRidbReport, runRidbReport, tileEntries } from './ridb_report.ts'
+import {
+  campgroundQuery,
+  formatRidbReport,
+  runRidbReport,
+  tileEntries,
+} from './ridb_report.ts'
+import { tileBounds } from './tiles.ts'
 import fixture from './testdata/overpass_tile.json' with { type: 'json' }
 
 const elements = fixture.elements as unknown as OverpassElement[]
@@ -70,9 +76,11 @@ Deno.test('formatRidbReport counts merged and new campgrounds', () => {
 
 Deno.test('runRidbReport fetches each tile and retries failures', async () => {
   let overpassCalls = 0
+  let ridbCalls = 0
   const fetchFn = ((input: string) => {
     const url = new URL(input)
     if (url.host === 'ridb.recreation.gov') {
+      ridbCalls++
       return Promise.resolve(
         Response.json(
           url.pathname.endsWith('/facilities')
@@ -110,5 +118,37 @@ Deno.test('runRidbReport fetches each tile and retries failures', async () => {
   assertStringIncludes(report, '**1 RIDB campgrounds** in 1 tiles: 0 merged')
   assertEquals(log.length, 2)
   assertStringIncludes(log[0], 'failed')
-  assertEquals(log[1], `${TILE}: 1 RIDB campgrounds`)
+  assertStringIncludes(
+    log[1],
+    `${TILE}: 1 RIDB campgrounds\n  James River Camp (502): new, closest OSM`,
+  )
+  // RIDB is asked once per tile, even when Overpass is retried.
+  assertEquals(ridbCalls, 2)
+})
+
+Deno.test(
+  'runRidbReport skips Overpass for a tile without RIDB campgrounds',
+  async () => {
+    const hosts: string[] = []
+    const fetchFn = ((input: string) => {
+      hosts.push(new URL(input).host)
+      return Promise.resolve(Response.json({ RECDATA: [] }))
+    }) as typeof fetch
+    const log: string[] = []
+    const report = await runRidbReport([TILE], {
+      fetchFn,
+      userAgent: 'test',
+      apiKey: 'key',
+      log: (line) => log.push(line),
+    })
+    assertEquals(hosts, ['ridb.recreation.gov'])
+    assertEquals(log, [`${TILE}: 0 RIDB campgrounds`])
+    assertStringIncludes(report, '**0 RIDB campgrounds** in 1 tiles: 0 merged')
+  },
+)
+
+Deno.test("campgroundQuery asks only for the tile's campgrounds", () => {
+  const query = campgroundQuery(tileBounds(TILE))
+  assertStringIncludes(query, '[bbox:43.5,-98.5,44,-98]')
+  assertStringIncludes(query, 'nwr["tourism"~"^(camp_site|caravan_site)$"]')
 })

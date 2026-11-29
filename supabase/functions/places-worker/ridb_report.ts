@@ -12,15 +12,26 @@ import { distanceM } from '../_shared/places/mod.ts'
 import { contactUserAgent } from '../_shared/user_agent.ts'
 import { TEST_CORRIDOR } from './campground_report.ts'
 import { tilePlaces } from './index.ts'
-import {
-  buildQuery,
-  fetchOverpass,
-  OVERPASS_SERVERS,
-  parseElements,
-} from './overpass.ts'
+import { fetchOverpass, OVERPASS_SERVERS, parseElements } from './overpass.ts'
 import { fetchRidbCampgrounds, type RidbCampground } from './ridb.ts'
 import type { StoredPlace } from './store.ts'
-import { tileBounds } from './tiles.ts'
+import { type TileBounds, tileBounds } from './tiles.ts'
+
+/**
+ * A light Overpass query for the report: only the tile's campgrounds, which
+ * is all the merge needs (parks only set parents). Public Overpass is often
+ * too busy for the worker's full query on every tile of a corridor.
+ */
+export function campgroundQuery({ south, west, north, east }: TileBounds) {
+  return [
+    `[out:json][timeout:60][bbox:${south},${west},${north},${east}];`,
+    'nwr["tourism"~"^(camp_site|caravan_site)$"]->.c;',
+    'node.c;',
+    'out body qt;',
+    '(way.c; relation.c;);',
+    'out tags bb qt;',
+  ].join('\n')
+}
 
 /** One RIDB campground, and what the worker did with it. */
 export interface ReportEntry {
@@ -110,11 +121,12 @@ export async function runRidbReport(
     apiKey,
     pauseMs = 2000,
     tileTimeoutMs = 90_000,
-    retries = 1,
+    retries = 3,
     log = console.error,
   }: RidbReportOptions,
 ): Promise<string> {
   const entries: ReportEntry[] = []
+  const ridbByTile = new Map<string, RidbCampground[]>()
   let failed: string[] = []
   let todo = [...tiles]
   for (let pass = 0; pass <= retries && todo.length > 0; pass++) {
@@ -126,20 +138,34 @@ export async function runRidbReport(
       try {
         const bounds = tileBounds(tile)
         const deadline = Date.now() + tileTimeoutMs
-        const elements = await fetchOverpass(buildQuery(bounds), {
-          fetchFn,
-          servers,
-          userAgent,
-          deadline,
-        })
-        const ridb = await fetchRidbCampgrounds(bounds, {
-          apiKey,
-          fetchFn,
-          deadline,
-        })
+        // RIDB first: a tile without federal campgrounds needs no Overpass.
+        const ridb =
+          ridbByTile.get(tile) ??
+          (await fetchRidbCampgrounds(bounds, { apiKey, fetchFn, deadline }))
+        ridbByTile.set(tile, ridb)
+        const elements =
+          ridb.length === 0
+            ? []
+            : await fetchOverpass(campgroundQuery(bounds), {
+                fetchFn,
+                servers,
+                userAgent,
+                deadline,
+              })
         const found = tileEntries(tile, elements, ridb)
         entries.push(...found)
-        log(`${tile}: ${found.length} RIDB campgrounds`)
+        log(
+          `${tile}: ${found.length} RIDB campgrounds` +
+            found
+              .map(
+                (e) =>
+                  `\n  ${e.campground.name} (${e.campground.id}): ` +
+                  (e.mergedInto
+                    ? `merged into ${e.mergedInto.name}`
+                    : `new${e.closest ? `, closest OSM ${e.closest.place.name} at ${Math.round(e.closest.m)} m` : ''}`),
+              )
+              .join(''),
+        )
       } catch (error) {
         log(
           `${tile}: failed: ${error instanceof Error ? error.message : error}`,
