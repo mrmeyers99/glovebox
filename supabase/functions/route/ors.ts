@@ -12,6 +12,14 @@ import {
 const ORS_DIRECTIONS =
   'https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson'
 
+/**
+ * How far (m) ORS may look for a road from each stop. Its default, 350 m, is
+ * too tight for stops at the middle of a large place (a zoo, a state park, a
+ * lake), which then get no route at all (error 2010). Further than this there
+ * really is no road to drive to.
+ */
+export const ORS_SNAP_RADIUS_M = 5_000
+
 /** The longest a single ORS request may take. */
 export const ORS_TIMEOUT_MS = 15_000
 
@@ -39,6 +47,7 @@ export async function fetchChain(
   fetchFn: typeof fetch = fetch,
   timeoutMs = ORS_TIMEOUT_MS,
 ): Promise<ChainOutcome> {
+  const coordinates = chainCoordinates(chain)
   let res: Response
   try {
     res = await fetchFn(ORS_DIRECTIONS, {
@@ -50,7 +59,10 @@ export async function fetchChain(
       },
       // Instructions stay on (the default): ORS only returns per-leg segments
       // with them.
-      body: JSON.stringify({ coordinates: chainCoordinates(chain) }),
+      body: JSON.stringify({
+        coordinates,
+        radiuses: coordinates.map(() => ORS_SNAP_RADIUS_M),
+      }),
       signal: AbortSignal.timeout(timeoutMs),
     })
   } catch (error) {
