@@ -1,6 +1,13 @@
 {
   "head": {
-    "vars": ["item", "sitelinks", "image", "commonsCategory", "article"]
+    "vars": [
+      "item",
+      "sitelinks",
+      "image",
+      "commonsCategory",
+      "website",
+      "article"
+    ]
   },
   "results": {
     "bindings": [
@@ -19,6 +26,7 @@
           "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Corn%20Palace%202017.jpg"
         },
         "commonsCategory": { "type": "literal", "value": "Corn Palace" },
+        "website": { "type": "uri", "value": "https://cornpalace.com/" },
         "article": {
           "type": "uri",
           "value": "https://en.wikipedia.org/wiki/Corn_Palace"

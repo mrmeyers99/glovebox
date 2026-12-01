@@ -77,7 +77,29 @@ describe('parseSuggestion', () => {
       ridb_url: null,
       amenities: null,
       parent_name: null,
+      website: null,
+      parent_website: null,
     })
+  })
+
+  it('reads websites, http(s) only', () => {
+    const camp = parseSuggestion({
+      ...raw,
+      kind: 'campground',
+      website: 'https://camp.example',
+      parent_website: 'https://southcarolinaparks.com/devils-fork',
+    })
+    expect(camp?.website).toBe('https://camp.example')
+    expect(camp?.parent_website).toBe(
+      'https://southcarolinaparks.com/devils-fork',
+    )
+    const unsafe = parseSuggestion({
+      ...raw,
+      website: 'javascript:alert(1)',
+      parent_website: 5,
+    })
+    expect(unsafe?.website).toBeNull()
+    expect(unsafe?.parent_website).toBeNull()
   })
 
   it("reads a federal campground's Recreation.gov links", () => {

@@ -46,6 +46,7 @@ const row: EnrichedPlace = {
   image_file: 'Corn Palace 2017.jpg',
   image_credit: 'Jane Doe',
   image_license: 'CC BY-SA 4.0',
+  wikidata_website: 'https://cornpalace.com/',
   score: 6.1,
 }
 

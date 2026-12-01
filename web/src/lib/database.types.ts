@@ -138,6 +138,8 @@ export type Place = {
   image_file: string | null
   image_credit: string | null
   image_license: string | null
+  /** The Wikidata item's official website (P856), from the enrichment worker. */
+  wikidata_website: string | null
   score: number | null
   parent_place_id: number | null
   fetched_at: string
@@ -240,6 +242,7 @@ export type Database = {
             | 'image_file'
             | 'image_credit'
             | 'image_license'
+            | 'wikidata_website'
           > & { score: number })[]
         }
         Returns: number
@@ -261,6 +264,7 @@ export type Database = {
           | 'image_file'
           | 'image_credit'
           | 'image_license'
+          | 'wikidata_website'
           | 'parent_place_id'
         > & {
           lat: number
@@ -270,6 +274,10 @@ export type Database = {
           parent_score: number | null
           /** The parent place's name; null without a parent. */
           parent_name: string | null
+          /** The parent's website, contact:website and url tags; null without a parent. */
+          parent_website_tags: Record<string, string> | null
+          /** The parent's Wikidata website; null without one. */
+          parent_wikidata_website: string | null
         })[]
       }
       // Done tiles that still have unscored places of a kind.

@@ -163,6 +163,7 @@ export function enrichment(
     image_file: image?.file ?? null,
     image_credit: image?.credit ?? null,
     image_license: image?.license ?? null,
+    wikidata_website: item?.website ?? null,
     score: scorePlace(
       {
         sitelinks: signals.sitelinks,

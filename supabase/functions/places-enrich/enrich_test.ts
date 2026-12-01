@@ -48,6 +48,7 @@ Deno.test(
           image_file: null,
           image_credit: null,
           image_license: null,
+          wikidata_website: null,
           score: CATEGORY_BONUS['tourism=zoo'],
         },
       ],
@@ -86,6 +87,7 @@ Deno.test(
       image_file: 'Corn Palace 2017.jpg',
       image_credit: 'Jane Doe & friends',
       image_license: 'CC BY-SA 4.0',
+      wikidata_website: 'https://cornpalace.com/',
       score: scorePlace(
         {
           pageviewsMonth: 9000,
@@ -98,6 +100,7 @@ Deno.test(
     })
     assertEquals(byId.get(2)?.pageviews_month, 10)
     assertEquals(byId.get(2)?.commons_files, null)
+    assertEquals(byId.get(2)?.wikidata_website, null)
     assertEquals(byId.get(3)?.commons_files, 0) // its category doesn't exist
     assertEquals(byId.get(3)?.pageviews_month, null) // no English article
     // An item Wikidata no longer has: category bonus only.
@@ -321,6 +324,7 @@ Deno.test('enrichment scores an item’s signals', () => {
     image: 'A.jpg',
     commonsCategory: null,
     enwikiTitle: null,
+    website: null,
   }
   const e = enrichment(cornPalace, item)
   assertEquals(e.image_file, null) // not on Commons
