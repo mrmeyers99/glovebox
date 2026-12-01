@@ -100,12 +100,12 @@ function ownership(tags: OsmTags): 'public' | 'private' | null {
 
 const text = (value: string | undefined) => value?.trim() || null
 
-/** A URL the app can link to (http or https only). */
 /** A place's website from its OSM tags: website, contact:website or url (http(s) only). */
 export function websiteFromTags(tags: OsmTags): string | null {
   return webUrl(tags.website, tags['contact:website'], tags.url)
 }
 
+/** A URL the app can link to (http or https only). */
 function webUrl(...values: (string | undefined)[]): string | null {
   for (const value of values) {
     const url = value?.trim()
