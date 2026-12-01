@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { corridorTiles, legLines } from '../lib/corridor'
 import type { Stop, Trip } from '../lib/database.types'
 import type { LatLng } from '../lib/geocode'
 import type { Suggestion } from '../lib/suggestions'
@@ -138,6 +139,11 @@ export function TripPage() {
       })
     },
     [days, summary.legs],
+  )
+  // The route's suggestion tiles, which Add stop's place search also searches.
+  const corridor = useMemo(
+    () => corridorTiles(legLines(summary.legs)),
+    [summary.legs],
   )
   // Stops added from a campground, to show where each day ends for the night.
   const campgroundPlaceIds = useCampgroundPlaces(stops)
@@ -361,6 +367,7 @@ export function TripPage() {
           }
           tripId={trip.id}
           mode={stopDialogMode}
+          suggestionTiles={corridor}
           canEdit={canEdit}
           days={days}
           stops={stops}

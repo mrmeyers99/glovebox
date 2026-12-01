@@ -1,12 +1,19 @@
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 
-/** A place from the `geocode` Edge Function (OpenRouteService, US only). */
+/**
+ * A place from the `geocode` Edge Function (OpenRouteService, US only), or a
+ * suggested place from our own cache (with `placeId`).
+ */
 export interface Place {
   name: string
   address: string
   lat: number
   lng: number
+  /** A suggested place's id in `places`. */
+  placeId?: number
+  /** What a suggested place is, e.g. "Campground · Devils Fork State Park". */
+  detail?: string
 }
 
 export interface LatLng {

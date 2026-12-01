@@ -280,6 +280,16 @@ export type Database = {
           parent_wikidata_website: string | null
         })[]
       }
+      // Suggested places in the given tiles whose name contains the query, best match first.
+      search_suggestion_places: {
+        Args: { p_tile_keys: string[]; p_query: string; p_limit?: number }
+        Returns: (Pick<Place, 'id' | 'name' | 'kind' | 'category'> & {
+          lat: number
+          lng: number
+          /** The parent place's name; null without a parent. */
+          parent_name: string | null
+        })[]
+      }
       // Done tiles that still have unscored places of a kind.
       scoring_place_tiles: {
         Args: { p_tile_keys: string[]; p_kind: PlaceKind }

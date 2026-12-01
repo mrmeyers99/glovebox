@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react'
+import { CORRIDOR_RADIUS_KM, tilesNear } from '../lib/corridor'
 import type { CostCategory, Day, Stop } from '../lib/database.types'
 import { formatMoney, formatTimeOfDay } from '../lib/format'
 import { reverseGeocode, type LatLng, type Place } from '../lib/geocode'
@@ -36,6 +37,7 @@ import {
 } from './mapAdd'
 import { PlaceSearchField } from './PlaceSearchField'
 import { positionBeforeStop } from './suggestionStop'
+import { tilesKeyOf } from './useSuggestions'
 import type { TripAction } from './tripState'
 
 /**
@@ -71,6 +73,12 @@ type Props = {
   canEdit: boolean
   days: Day[]
   stops: Stop[]
+  /**
+   * Map tiles whose suggested places the place search also finds, listed
+   * first: the trip's corridor. Tiles around where the search is biased are
+   * searched too.
+   */
+  suggestionTiles?: ReadonlySet<string>
   dispatch: Dispatch<TripAction>
   onClose: () => void
 }
@@ -139,6 +147,7 @@ function StopForm({
   mode,
   days,
   stops,
+  suggestionTiles,
   dispatch,
   onClose,
 }: Props & { mode: Exclude<StopDialogMode, { type: 'delete' }> }) {
@@ -183,6 +192,14 @@ function StopForm({
       ? { lat: editing.lat, lng: editing.lng }
       : (at ?? searchFocus(days, stops, chosenDayId)),
   )
+  // Suggestions searched: the corridor and around the focus; fixed while open.
+  const [tilesKey] = useState(() => {
+    if (!suggestionTiles) return ''
+    const near = focus
+      ? tilesNear([focus.lat, focus.lng], CORRIDOR_RADIUS_KM)
+      : []
+    return tilesKeyOf(new Set([...suggestionTiles, ...near]))
+  })
   const dayChoices = useMemo(() => numberedDays(days), [days])
   // If a collaborator deletes the chosen day meanwhile, fall back to the last.
   const dayId =
@@ -243,12 +260,37 @@ function StopForm({
     }))
     setPlace(chosen)
     setErrors((prev) => ({ ...prev, place: undefined, name: undefined }))
+    // A suggested place has no address; look it up, unless the user has
+    // picked another place by then.
+    if (chosen.placeId === undefined || chosen.address !== '') return
+    reverseGeocode({ lat: chosen.lat, lng: chosen.lng }).then(
+      (found) => {
+        const address = found?.address.trim()
+        if (address)
+          setPlace((current) =>
+            current === chosen ? { ...chosen, address } : current,
+          )
+      },
+      () => {
+        // Saved without an address, as a suggestion from the map can be.
+      },
+    )
+  }
+
+  /**
+   * The suggested place the stop comes from: the place picked from search
+   * (none for a geocoder result), else the suggestion the dialog opened with.
+   */
+  function sourcePlaceId(): number | null | undefined {
+    if (picked.current) return place?.placeId ?? null
+    return suggestion?.placeId
   }
 
   function insert(fields: StopFields) {
     // A suggestion goes between the stops it lies between, unless the user
     // picked another day or another place.
     const suggested = suggestion && !picked.current ? suggestion : null
+    const placeId = sourcePlaceId()
     const onDefaultDay = mode.type === 'add' && dayId === mode.dayId
     return supabase
       .from('stops')
@@ -262,13 +304,16 @@ function StopForm({
             : newStopPosition(dayStops),
         kind: 'waypoint',
         ...fields,
-        ...(suggested && { place_id: suggested.placeId }),
+        ...(placeId != null && { place_id: placeId }),
       })
       .select()
       .single()
   }
 
-  function updateStop(id: string, fields: Partial<StopFields>) {
+  function updateStop(
+    id: string,
+    fields: Partial<StopFields> & Pick<Partial<Stop>, 'place_id'>,
+  ) {
     return supabase.from('stops').update(fields).eq('id', id).select().single()
   }
 
@@ -280,7 +325,11 @@ function StopForm({
       return
     }
     const changes = original
-      ? changedStopFields(original, result.fields)
+      ? {
+          ...changedStopFields(original, result.fields),
+          // A newly picked place replaces the suggestion it came from.
+          ...(picked.current && { place_id: sourcePlaceId() ?? null }),
+        }
       : result.fields
     if (original && Object.keys(changes).length === 0) {
       onClose()
@@ -356,6 +405,7 @@ function StopForm({
         error={errors.place}
         // When editing, or adding at a picked spot, the place is already set.
         autoFocus={!editing && !at}
+        suggestionTiles={tilesKey}
         onPick={pick}
       />
       {at && (lookingUp || lookupFailed) && (
