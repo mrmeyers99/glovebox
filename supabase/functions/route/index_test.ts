@@ -3,6 +3,7 @@ import { invokeRequest, userToken } from '../_shared/test_env.ts'
 import type { RouteCache } from './cache.ts'
 import { createHandler, MAX_ORS_CALLS } from './index.ts'
 import { type Leg, legKey, type Route } from './legs.ts'
+import { ORS_SNAP_RADIUS_M } from './ors.ts'
 
 Deno.env.set('ORS_API_KEY', 'ors-test-key')
 
@@ -45,12 +46,16 @@ function fakeOrs(
   answer?: (coords: [number, number][]) => Response | undefined,
 ) {
   const calls: Calls = []
+  const radiuses: number[][] = []
   const headers: Headers[] = []
   const fetchFn = ((_input: string, init?: RequestInit) => {
-    const { coordinates } = JSON.parse(String(init?.body)) as {
+    const body = JSON.parse(String(init?.body)) as {
       coordinates: [number, number][]
+      radiuses: number[]
     }
+    const { coordinates } = body
     calls.push(coordinates)
+    radiuses.push(body.radiuses)
     headers.push(new Headers(init?.headers))
     const custom = answer?.(coordinates)
     if (custom) return Promise.resolve(custom)
@@ -72,7 +77,7 @@ function fakeOrs(
       }),
     )
   }) as typeof fetch
-  return { calls, headers, fetchFn }
+  return { calls, radiuses, headers, fetchFn }
 }
 
 const p = (lat: number, lng: number) => ({ lat, lng })
@@ -220,6 +225,22 @@ const noRoute = () =>
     { error: { code: 2009, message: 'Route could not be found' } },
     { status: 404 },
   )
+
+Deno.test(
+  'lets ORS look further than 350 m for a road at each stop',
+  async () => {
+    const { handler, radiuses } = setup()
+    await post(handler, {
+      pairs: [
+        { from: A, to: B },
+        { from: B, to: C },
+      ],
+    })
+    assertEquals(radiuses, [
+      [ORS_SNAP_RADIUS_M, ORS_SNAP_RADIUS_M, ORS_SNAP_RADIUS_M],
+    ])
+  },
+)
 
 Deno.test('a leg with no route fails alone, not the batch', async () => {
   // Any request that includes the C→D leg has no route (e.g. across water).
