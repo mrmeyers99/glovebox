@@ -7,6 +7,7 @@ import {
   parseAmenities,
   type PlaceKind,
   tileNeighbourhood,
+  websiteFromTags,
 } from '../_shared/places/mod.ts'
 import type { PlaceRow, TileStatus } from './store.ts'
 
@@ -56,6 +57,13 @@ export interface Suggestion {
   amenities: CampgroundAmenities | null
   /** The place it is part of, such as a campground's park. */
   parent_name: string | null
+  /**
+   * The place's own website (http(s)): from OSM, RIDB for a campground, or
+   * else its Wikidata item.
+   */
+  website: string | null
+  /** The parent's website, the same way: a campground without one links here. */
+  parent_website: string | null
 }
 
 export interface SuggestionsResponse {
@@ -167,7 +175,41 @@ function toSuggestion(row: PlaceRow, percentile: number): Suggestion {
     ridb_url: ridbDetails(tags)?.url ?? null,
     amenities: row.kind === 'campground' ? amenities(row.category, tags) : null,
     parent_name: row.parent_name?.trim() || null,
+    website: placeWebsite(row),
+    parent_website:
+      websiteFromTags(stringTags(row.parent_website_tags ?? {})) ??
+      webUrl(row.parent_wikidata_website),
   }
+}
+
+/**
+ * A place's website: from its OSM tags (a campground's stored amenities,
+ * which RIDB may have filled), or else its Wikidata item's.
+ */
+export function placeWebsite(
+  row: Pick<PlaceRow, 'kind' | 'category' | 'tags' | 'wikidata_website'>,
+): string | null {
+  const tags = row.tags ?? {}
+  const own =
+    row.kind === 'campground'
+      ? amenities(row.category, tags).website
+      : websiteFromTags(stringTags(tags))
+  return webUrl(own) ?? webUrl(row.wikidata_website)
+}
+
+/** An http(s) link, or null. */
+function webUrl(value: unknown): string | null {
+  const url = typeof value === 'string' ? value.trim() : ''
+  return /^https?:\/\/\S+$/i.test(url) ? url : null
+}
+
+/** The string-valued tags. */
+function stringTags(tags: Readonly<Record<string, unknown>>) {
+  const raw: Record<string, string> = {}
+  for (const [key, value] of Object.entries(tags)) {
+    if (typeof value === 'string') raw[key] = value
+  }
+  return raw
 }
 
 /**
@@ -274,9 +316,5 @@ export function amenities(
   if (typeof stored === 'object' && stored !== null && !Array.isArray(stored)) {
     return { ...parseAmenities(category, {}), ...stored }
   }
-  const raw: Record<string, string> = {}
-  for (const [key, value] of Object.entries(tags)) {
-    if (typeof value === 'string') raw[key] = value
-  }
-  return parseAmenities(category, raw)
+  return parseAmenities(category, stringTags(tags))
 }

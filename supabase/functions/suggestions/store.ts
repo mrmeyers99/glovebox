@@ -24,12 +24,18 @@ export interface PlaceRow {
   image_file: string | null
   image_credit: string | null
   image_license: string | null
+  /** The Wikidata item's official website (P856). */
+  wikidata_website?: string | null
   score: number
   parent_place_id: number | null
   /** The parent place's score (null if none, or not scored yet). */
   parent_score: number | null
   /** The parent place's name (null if none). */
   parent_name: string | null
+  /** The parent's website, contact:website and url OSM tags (null if none). */
+  parent_website_tags?: Record<string, unknown> | null
+  /** The parent's Wikidata website (P856). */
+  parent_wikidata_website?: string | null
 }
 
 /** Rows per page: the API's max_rows (supabase/config.jsonc). */

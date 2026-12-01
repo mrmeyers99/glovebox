@@ -19,6 +19,7 @@ Deno.test('buildSparql asks for each item’s signals', () => {
   assertStringIncludes(query, 'wikibase:sitelinks ?sitelinks')
   assertStringIncludes(query, 'wdt:P18 ?image')
   assertStringIncludes(query, 'wdt:P373 ?commonsCategory')
+  assertStringIncludes(query, 'wdt:P856 ?website')
   assertStringIncludes(query, 'schema:isPartOf <https://en.wikipedia.org/>')
 })
 
@@ -26,25 +27,30 @@ Deno.test('buildSparql rejects anything but a QID', () => {
   assertThrows(() => buildSparql(['Q1', 'Q2 } DELETE {']), Error, 'Bad QID')
 })
 
-Deno.test('parseSparql reads sitelinks, image, category and article', () => {
-  const items = parseSparql(sparql)
-  assertEquals(items.get('Q1135328'), {
-    sitelinks: 14,
-    image: 'Corn Palace 2017.jpg', // the first of its two images
-    commonsCategory: 'Corn Palace',
-    enwikiTitle: 'Corn_Palace',
-  })
-  assertEquals(items.get('Q5432100'), {
-    sitelinks: 2,
-    image: null,
-    commonsCategory: null,
-    enwikiTitle: 'Prehistoric_Indian_Village/Mitchell',
-  })
-  assertEquals(items.get('Q7000001')?.sitelinks, 0)
-  // An item Wikidata doesn't know has no data.
-  assertEquals(items.has('Q999999999'), false)
-  assertEquals(items.size, 3)
-})
+Deno.test(
+  'parseSparql reads sitelinks, image, category, website and article',
+  () => {
+    const items = parseSparql(sparql)
+    assertEquals(items.get('Q1135328'), {
+      sitelinks: 14,
+      image: 'Corn Palace 2017.jpg', // the first of its two images
+      commonsCategory: 'Corn Palace',
+      enwikiTitle: 'Corn_Palace',
+      website: 'https://cornpalace.com/',
+    })
+    assertEquals(items.get('Q5432100'), {
+      sitelinks: 2,
+      image: null,
+      commonsCategory: null,
+      enwikiTitle: 'Prehistoric_Indian_Village/Mitchell',
+      website: null,
+    })
+    assertEquals(items.get('Q7000001')?.sitelinks, 0)
+    // An item Wikidata doesn't know has no data.
+    assertEquals(items.has('Q999999999'), false)
+    assertEquals(items.size, 3)
+  },
+)
 
 Deno.test('parseSparql fills gaps from later rows and skips odd values', () => {
   const uri = (value: string) => ({ type: 'uri', value })
@@ -54,6 +60,7 @@ Deno.test('parseSparql fills gaps from later rows and skips odd values', () => {
         {
           item: uri('http://www.wikidata.org/entity/Q1'),
           sitelinks: { type: 'literal', value: 'x' },
+          website: uri('ftp://example.org/a'),
         },
         {
           item: uri('http://www.wikidata.org/entity/Q1'),
@@ -61,7 +68,12 @@ Deno.test('parseSparql fills gaps from later rows and skips odd values', () => {
             'http://commons.wikimedia.org/wiki/Special:FilePath/A.jpg',
           ),
           commonsCategory: { type: 'literal', value: ' A ' },
+          website: uri(' https://a.example.org '),
           article: uri('https://en.wikipedia.org/wiki/A'),
+        },
+        {
+          item: uri('http://www.wikidata.org/entity/Q4'),
+          website: uri('http://four.example.org'),
         },
         {
           item: uri('http://www.wikidata.org/entity/Q2'),
@@ -82,9 +94,12 @@ Deno.test('parseSparql fills gaps from later rows and skips odd values', () => {
     image: 'A.jpg',
     commonsCategory: 'A',
     enwikiTitle: 'A',
+    website: 'https://a.example.org', // not ftp
   })
   assertEquals(items.has('Q2'), false) // badly encoded file name, nothing else
-  assertEquals(items.size, 1)
+  // A website alone is enough.
+  assertEquals(items.get('Q4')?.website, 'http://four.example.org')
+  assertEquals(items.size, 2)
 })
 
 Deno.test('parseSparql rejects an answer without results', () => {

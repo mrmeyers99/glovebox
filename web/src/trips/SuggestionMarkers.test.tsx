@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LatLng } from '../lib/corridor'
-import type { Suggestion } from '../lib/suggestions'
+import { parseAmenities, type Suggestion } from '../lib/suggestions'
 import { SuggestionCard } from './SuggestionCard'
 import { SuggestionMarkers } from './SuggestionMarkers'
 
@@ -372,6 +372,110 @@ describe('SuggestionCard', () => {
     expect(screen.getByRole('link', { name: 'Photo' })).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Wikipedia' })).toBe(null)
     expect(screen.queryByText(/from the route/)).toBe(null)
+  })
+
+  it("links an attraction's website", () => {
+    render(
+      <SuggestionCard
+        place={place({ website: 'https://cornpalace.com' })}
+        lines={lines}
+        inTrip={false}
+      />,
+    )
+    expect(
+      screen.getByRole('link', { name: 'Website' }).getAttribute('href'),
+    ).toBe('https://cornpalace.com')
+  })
+
+  it("links a campground's own website, or else its park's", () => {
+    const camp = (over: Partial<Suggestion>) =>
+      place({
+        kind: 'campground',
+        category: 'tourism=camp_site',
+        parent_name: 'Devils Fork State Park',
+        parent_website: 'https://southcarolinaparks.com/devils-fork',
+        ...over,
+      })
+    const { unmount } = render(
+      <SuggestionCard
+        place={camp({ website: 'https://camp.example', amenities: null })}
+        lines={lines}
+        inTrip={false}
+      />,
+    )
+    expect(
+      screen.getByRole('link', { name: 'Website' }).getAttribute('href'),
+    ).toBe('https://camp.example')
+    expect(screen.queryByRole('link', { name: 'Park website' })).toBe(null)
+    unmount()
+
+    render(
+      <SuggestionCard
+        place={camp({ website: null, amenities: null })}
+        lines={lines}
+        inTrip={false}
+      />,
+    )
+    expect(screen.getByText('In Devils Fork State Park')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Website' })).toBe(null)
+    expect(
+      screen.getByRole('link', { name: 'Park website' }).getAttribute('href'),
+    ).toBe('https://southcarolinaparks.com/devils-fork')
+  })
+
+  it('links booking and the website for reservations', () => {
+    const amenities = parseAmenities({
+      reservation: 'required',
+      website: 'https://camp.example',
+    })!
+    const { unmount } = render(
+      <SuggestionCard
+        place={place({ kind: 'campground', amenities })}
+        lines={lines}
+        inTrip={false}
+      />,
+    )
+    expect(
+      screen.getByRole('link', { name: 'Website & reservations' }),
+    ).toBeTruthy()
+    unmount()
+    render(
+      <SuggestionCard
+        place={place({
+          kind: 'campground',
+          amenities: {
+            ...amenities,
+            reservation_url: 'https://www.recreation.gov/camping/campgrounds/1',
+          },
+        })}
+        lines={lines}
+        inTrip={false}
+      />,
+    )
+    expect(
+      screen.getByRole('link', { name: 'Book on Recreation.gov' }),
+    ).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Website' })).toBeTruthy()
+    cleanup()
+    // Booking only: no website of its own or its park's.
+    render(
+      <SuggestionCard
+        place={place({
+          kind: 'campground',
+          amenities: {
+            ...amenities,
+            website: null,
+            reservation_url: 'https://www.recreation.gov/camping/campgrounds/1',
+          },
+        })}
+        lines={lines}
+        inTrip={false}
+      />,
+    )
+    expect(
+      screen.getByRole('link', { name: 'Book on Recreation.gov' }),
+    ).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /Website/ })).toBe(null)
   })
 
   it('has no links section without links', () => {

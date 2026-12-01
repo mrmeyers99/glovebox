@@ -71,6 +71,10 @@ export interface Suggestion {
   amenities?: CampgroundAmenities | null
   /** The place it is part of, such as a campground's park. */
   parent_name?: string | null
+  /** Its own website (OSM, RIDB or Wikidata). http(s) only. */
+  website?: string | null
+  /** Its parent's website, for a campground without one. http(s) only. */
+  parent_website?: string | null
 }
 
 export interface SuggestionsResult {
@@ -186,6 +190,8 @@ export function parseSuggestion(value: unknown): Suggestion | null {
     ridb_url: webUrl(value.ridb_url),
     amenities: kind === 'campground' ? parseAmenities(value.amenities) : null,
     parent_name: optionalString(value.parent_name),
+    website: webUrl(value.website),
+    parent_website: webUrl(value.parent_website),
   }
 }
 

@@ -1,7 +1,7 @@
 // Ranking signals from Wikidata, through the SPARQL endpoint (the action API
 // rate-limited a cloud IP outright in prototyping): sitelinks, image (P18),
-// Commons category (P373) and English Wikipedia article, for many items per
-// query.
+// Commons category (P373), official website (P856) and English Wikipedia
+// article, for many items per query.
 import type { WikimediaClient } from './wikimedia.ts'
 
 export const SPARQL_URL = 'https://query.wikidata.org/sparql'
@@ -17,6 +17,8 @@ export interface WikidataItem {
   commonsCategory: string | null
   /** English Wikipedia article title, with underscores, e.g. 'Corn_Palace'. */
   enwikiTitle: string | null
+  /** P856, http(s) only: the fallback when OSM has no website. */
+  website: string | null
 }
 
 export function buildSparql(qids: readonly string[]): string {
@@ -24,11 +26,12 @@ export function buildSparql(qids: readonly string[]): string {
     if (!/^Q[0-9]+$/.test(qid)) throw new Error(`Bad QID: ${qid}`)
   }
   return [
-    'SELECT ?item ?sitelinks ?image ?commonsCategory ?article WHERE {',
+    'SELECT ?item ?sitelinks ?image ?commonsCategory ?website ?article WHERE {',
     `  VALUES ?item { ${qids.map((q) => `wd:${q}`).join(' ')} }`,
     '  OPTIONAL { ?item wikibase:sitelinks ?sitelinks }',
     '  OPTIONAL { ?item wdt:P18 ?image }',
     '  OPTIONAL { ?item wdt:P373 ?commonsCategory }',
+    '  OPTIONAL { ?item wdt:P856 ?website }',
     '  OPTIONAL { ?article schema:about ?item; schema:isPartOf <https://en.wikipedia.org/> }',
     '}',
   ].join('\n')
@@ -40,7 +43,7 @@ interface Binding {
 }
 type Row = Partial<
   Record<
-    'item' | 'sitelinks' | 'image' | 'commonsCategory' | 'article',
+    'item' | 'sitelinks' | 'image' | 'commonsCategory' | 'website' | 'article',
     Binding
   >
 >
@@ -51,8 +54,8 @@ const FILE_PATH =
 const ENWIKI = /^https:\/\/en\.wikipedia\.org\/wiki\/(.+)$/
 
 /**
- * Items by QID from a SPARQL JSON answer. An item with several images (a row
- * each) keeps the first. QIDs Wikidata doesn't know (deleted, or merged into
+ * Items by QID from a SPARQL JSON answer. An item with several images or
+ * websites (a row each) keeps the first. QIDs Wikidata doesn't know (deleted, or merged into
  * another) come back with no data, and are left out.
  */
 export function parseSparql(body: unknown): Map<string, WikidataItem> {
@@ -67,22 +70,30 @@ export function parseSparql(body: unknown): Map<string, WikidataItem> {
     const image = decode(FILE_PATH.exec(row.image?.value ?? '')?.[1])
     const category = row.commonsCategory?.value.trim() || null
     const title = decode(ENWIKI.exec(row.article?.value ?? '')?.[1])
+    const website = webUrl(row.website?.value)
     const known = items.get(qid)
     if (known) {
       known.image ??= image
       known.commonsCategory ??= category
       known.enwikiTitle ??= title
+      known.website ??= website
       continue
     }
-    if (!row.sitelinks && !image && !category && !title) continue
+    if (!row.sitelinks && !image && !category && !title && !website) continue
     items.set(qid, {
       sitelinks: Number.isFinite(sitelinks) && sitelinks >= 0 ? sitelinks : 0,
       image,
       commonsCategory: category,
       enwikiTitle: title,
+      website,
     })
   }
   return items
+}
+
+function webUrl(value: string | undefined): string | null {
+  const url = value?.trim()
+  return url && /^https?:\/\/\S+$/i.test(url) ? url : null
 }
 
 function decode(encoded: string | undefined): string | null {

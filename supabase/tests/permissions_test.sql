@@ -456,7 +456,8 @@ insert into public.places (source, source_id, name, kind, category, location, pa
     extensions.st_point(-92.4070, 42.4420, 4326)::extensions.geography, id
   from public.places where source_id = 'node/2';
 update public.places set pageviews_month = 9000, sitelinks = 12, commons_files = 80,
-  score = 5.1, enriched_at = now() where source_id = 'way/1';
+  score = 5.1, enriched_at = now(), wikidata_website = 'https://cornpalace.org'
+  where source_id = 'way/1';
 do $$ begin
   begin
     insert into public.places (source, source_id, name, kind, category, location)
@@ -573,14 +574,19 @@ begin
       and abs(v_row.lat - 43.714) < 1e-9 and abs(v_row.lng - -98.0298) < 1e-9
       and v_row.tile_key = '43.5_-98.5' and v_row.tags ->> 'website' = 'https://cornpalace.com',
     'suggestion_places returns scored places in done tiles, with lat/lng';
-  assert v_row.parent_score is null and v_row.parent_name is null,
-    'a place without a parent has no parent_score or parent_name';
+  assert v_row.parent_score is null and v_row.parent_name is null
+      and v_row.parent_website_tags is null and v_row.parent_wikidata_website is null,
+    'a place without a parent has no parent_score, parent_name or parent website';
+  assert v_row.wikidata_website = 'https://cornpalace.org',
+    'suggestion_places returns the Wikidata website';
   select * into strict v_row
     from public.suggestion_places(array['43.5_-98.5'], 'campground');
   assert v_row.name = 'Campground at Corn Palace' and v_row.score = 0.1
       and v_row.parent_score = 5.1 and v_row.parent_name = 'Corn Palace'
-      and (v_row.tags -> 'amenities' ->> 'tents')::boolean,
-    'suggestion_places filters by kind and returns the parent''s score and name';
+      and (v_row.tags -> 'amenities' ->> 'tents')::boolean
+      and v_row.parent_website_tags = '{"website": "https://cornpalace.com"}'
+      and v_row.parent_wikidata_website = 'https://cornpalace.org',
+    'suggestion_places filters by kind and returns the parent''s score, name and websites';
   assert not exists (select 1
       from public.scoring_place_tiles(array['43.5_-98.5', '42.0_-92.5'], 'attraction')),
     'scoring_place_tiles: a done tile with every place scored, and a tile not done, are not scoring';
@@ -929,13 +935,14 @@ begin
     (jsonb_build_object('id', (select id from public.places where source_id = 'node/31'),
       'wikidata', 'Q31', 'sitelinks', 12, 'pageviews_month', 9000, 'commons_files', 80,
       'image_file', 'Corn Palace.jpg', 'image_credit', 'Jane', 'image_license', 'CC BY-SA 4.0',
-      'score', 5.5)),
+      'wikidata_website', 'https://cornpalace.org', 'score', 5.5)),
     (jsonb_build_object('id', (select id from public.places where source_id = 'node/35'),
       'wikidata', null, 'score', 0.3))
   ) as t(e))) = 2, 'stores two places';
   assert (select score from public.places where source_id = 'node/31') = 5.5
     and (select image_license from public.places where source_id = 'node/31') = 'CC BY-SA 4.0'
     and (select pageviews_month from public.places where source_id = 'node/31') = 9000
+    and (select wikidata_website from public.places where source_id = 'node/31') = 'https://cornpalace.org'
     and (select enriched_at from public.places where source_id = 'node/31') is not null
     and (select enrich_next_attempt_at from public.places where source_id = 'node/31') is null,
     'storing saves the signals and score and marks the place enriched';

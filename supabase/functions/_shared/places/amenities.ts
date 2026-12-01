@@ -101,6 +101,11 @@ function ownership(tags: OsmTags): 'public' | 'private' | null {
 const text = (value: string | undefined) => value?.trim() || null
 
 /** A URL the app can link to (http or https only). */
+/** A place's website from its OSM tags: website, contact:website or url (http(s) only). */
+export function websiteFromTags(tags: OsmTags): string | null {
+  return webUrl(tags.website, tags['contact:website'], tags.url)
+}
+
 function webUrl(...values: (string | undefined)[]): string | null {
   for (const value of values) {
     const url = value?.trim()
@@ -161,7 +166,7 @@ export function parseAmenities(
     reservation: text(tags.reservation)?.toLowerCase() ?? null,
     reservation_url: null,
     capacity: capacity(tags),
-    website: webUrl(tags.website, tags['contact:website'], tags.url),
+    website: websiteFromTags(tags),
     phone: text(tags.phone) ?? text(tags['contact:phone']),
     operator: text(tags.operator),
     ownership: ownership(tags),

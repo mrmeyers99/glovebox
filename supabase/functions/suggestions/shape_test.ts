@@ -9,6 +9,7 @@ import {
   osmUrl,
   placeImage,
   placeScore,
+  placeWebsite,
   rankingTiles,
   ridbDetails,
   shapeSuggestions,
@@ -220,6 +221,8 @@ Deno.test('shapes each place for the client', () => {
     ridb_url: null,
     amenities: null,
     parent_name: null,
+    website: 'https://cornpalace.com',
+    parent_website: null,
   })
 })
 
@@ -253,6 +256,83 @@ Deno.test("a place comes with its parent's name", () => {
   const byId = new Map(places.map((p) => [p.id, p]))
   assertEquals(byId.get(camp.id)?.parent_name, 'Custer State Park')
   assertEquals(byId.get(blank.id)?.parent_name, null)
+})
+
+Deno.test('a campground without a website gets its park’s', () => {
+  const camp = (fields: Partial<PlaceRow>) =>
+    row({
+      kind: 'campground',
+      category: 'tourism=camp_site',
+      parent_place_id: 999,
+      ...fields,
+    })
+  const shaped = (fields: Partial<PlaceRow>) =>
+    shapeSuggestions([A], statuses({ [A]: 'done' }), [camp(fields)]).places[0]
+  // The park's OSM tags first, then its Wikidata website.
+  const both = shaped({
+    parent_website_tags: {
+      website: 'mailto:park@example.org',
+      url: 'https://park.example.org',
+    },
+    parent_wikidata_website: 'https://wikidata.example.org',
+  })
+  assertEquals(both.website, null)
+  assertEquals(both.parent_website, 'https://park.example.org')
+  assertEquals(
+    shaped({
+      parent_website_tags: {},
+      parent_wikidata_website: ' https://southcarolinaparks.com/devils-fork ',
+    }).parent_website,
+    'https://southcarolinaparks.com/devils-fork',
+  )
+  const none = shaped({
+    parent_website_tags: null,
+    parent_wikidata_website: 'javascript:alert(1)',
+  })
+  assertEquals(none.parent_website, null)
+  assertEquals(shaped({}).parent_website, null) // an older row
+})
+
+Deno.test('placeWebsite: OSM or RIDB first, then Wikidata', () => {
+  const attraction = (fields: Partial<PlaceRow>) =>
+    placeWebsite(row({ category: 'tourism=museum', ...fields }))
+  assertEquals(
+    attraction({
+      tags: { 'contact:website': 'https://museum.example.org', fee: 5 },
+      wikidata_website: 'https://wikidata.example.org',
+    }),
+    'https://museum.example.org',
+  )
+  assertEquals(
+    attraction({
+      tags: null,
+      wikidata_website: 'https://wikidata.example.org',
+    }),
+    'https://wikidata.example.org',
+  )
+  assertEquals(attraction({ tags: { website: 'ftp://x' } }), null)
+  const camp = (fields: Partial<PlaceRow>) =>
+    placeWebsite(
+      row({ kind: 'campground', category: 'tourism=camp_site', ...fields }),
+    )
+  // A campground's stored amenities, which RIDB may have filled.
+  assertEquals(
+    camp({
+      tags: {
+        amenities: { website: 'https://ridb.example.org' },
+        website: 'https://osm.example.org',
+      },
+    }),
+    'https://ridb.example.org',
+  )
+  assertEquals(
+    camp({ tags: { url: 'https://osm.example.org' } }),
+    'https://osm.example.org',
+  )
+  assertEquals(
+    camp({ tags: {}, wikidata_website: 'http://camp.example.org' }),
+    'http://camp.example.org',
+  )
 })
 
 Deno.test('placeImage strips a File: prefix and skips blank names', () => {

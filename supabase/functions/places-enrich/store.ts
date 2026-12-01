@@ -21,6 +21,8 @@ export interface EnrichedPlace {
   image_file: string | null
   image_credit: string | null
   image_license: string | null
+  /** The item's official website (P856). */
+  wikidata_website: string | null
   score: number
 }
 
