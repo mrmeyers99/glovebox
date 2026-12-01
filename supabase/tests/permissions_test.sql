@@ -587,6 +587,44 @@ begin
       and v_row.parent_website_tags = '{"website": "https://cornpalace.com"}'
       and v_row.parent_wikidata_website = 'https://cornpalace.org',
     'suggestion_places filters by kind and returns the parent''s score, name and websites';
+  -- search_suggestion_places: both kinds, matches ranked first, then by score.
+  assert (select array_agg(name)
+      from public.search_suggestion_places(array['43.5_-98.5', '42.0_-92.5'], 'corn')) =
+    array['Corn Palace', 'Campground at Corn Palace'],
+    'search_suggestion_places lists names starting with the query before names with a word that does';
+  assert (select array_agg(name)
+      from public.search_suggestion_places(array['43.5_-98.5'], ' PALACE ')) =
+    array['Campground at Corn Palace', 'Corn Palace'],
+    'search_suggestion_places ignores case and ranks equal matches by score, counting the park''s';
+  assert (select array_agg(name)
+      from public.search_suggestion_places(array['43.5_-98.5'], 'corn palace')) =
+    array['Corn Palace', 'Campground at Corn Palace'],
+    'search_suggestion_places lists an exact name first';
+  select * into strict v_row
+    from public.search_suggestion_places(array['43.5_-98.5'], 'campground');
+  assert v_row.kind = 'campground' and v_row.category = 'tourism=camp_site'
+      and v_row.parent_name = 'Corn Palace'
+      and abs(v_row.lat - 43.715) < 1e-9 and abs(v_row.lng - -98.03) < 1e-9,
+    'search_suggestion_places returns kind, category, lat/lng and the parent''s name';
+  assert (select count(*)
+      from public.search_suggestion_places(array['43.5_-98.5'], 'corn', 1)) = 1,
+    'search_suggestion_places returns at most p_limit places';
+  assert not exists (select 1
+      from public.search_suggestion_places(array['42.0_-92.5'], 'lost island')),
+    'search_suggestion_places skips tiles that are not filled';
+  assert not exists (select 1
+      from public.search_suggestion_places(array['42.0_-97.0'], 'corn')),
+    'search_suggestion_places searches the given tiles only';
+  assert not exists (select 1
+      from public.search_suggestion_places(array['43.5_-98.5'], 'c')),
+    'search_suggestion_places needs 2 characters';
+  assert not exists (select 1
+      from public.search_suggestion_places(array['43.5_-98.5'], '%_')),
+    'search_suggestion_places matches LIKE wildcards literally';
+  assert (select array_agg(name)
+      from public.search_suggestion_places(array['43.5_-98.5'], 'n p')) =
+    array['Campground at Corn Palace', 'Corn Palace'],
+    'search_suggestion_places matches inside names';
   assert not exists (select 1
       from public.scoring_place_tiles(array['43.5_-98.5', '42.0_-92.5'], 'attraction')),
     'scoring_place_tiles: a done tile with every place scored, and a tile not done, are not scoring';
@@ -631,6 +669,11 @@ set role anon;
 do $$ begin
   perform public.suggestion_places(array['43.5_-98.5'], 'attraction');
   assert false, 'anon cannot call suggestion_places';
+exception when insufficient_privilege then null;
+end $$;
+do $$ begin
+  perform public.search_suggestion_places(array['43.5_-98.5'], 'corn');
+  assert false, 'anon cannot call search_suggestion_places';
 exception when insufficient_privilege then null;
 end $$;
 do $$ begin

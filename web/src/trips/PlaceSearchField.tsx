@@ -14,6 +14,7 @@ export function PlaceSearchField({
   focus,
   error,
   autoFocus = true,
+  suggestionTiles,
   onPick,
 }: {
   id: string
@@ -25,10 +26,12 @@ export function PlaceSearchField({
   error?: string
   /** Focus the search box when it mounts (default true). */
   autoFocus?: boolean
+  /** Also search suggested places in these tiles (space-separated keys), listed first. */
+  suggestionTiles?: string
   onPick: (place: Place) => void
 }) {
   const [query, setQuery] = useState('')
-  const search = usePlaceSearch(query, focus)
+  const search = usePlaceSearch(query, focus, suggestionTiles)
   const pickedId = `${id}-picked`
   const errorId = `${id}-error`
 
@@ -114,11 +117,19 @@ function PlaceResults({
       aria-busy={searching}
     >
       {results.map((result) => (
-        <li key={`${result.lat},${result.lng},${result.name}`}>
+        <li
+          key={
+            result.placeId === undefined
+              ? `${result.lat},${result.lng},${result.name}`
+              : `place:${result.placeId}`
+          }
+        >
           <button type="button" onClick={() => onPick(result)}>
             <span className="place-name">{result.name}</span>
-            {result.address && (
-              <span className="place-address">{result.address}</span>
+            {(result.detail ?? result.address) && (
+              <span className="place-address">
+                {result.detail ?? result.address}
+              </span>
             )}
           </button>
         </li>

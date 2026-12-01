@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { searchPlaces, type LatLng, type Place } from '../lib/geocode'
+import type { LatLng, Place } from '../lib/geocode'
+import { searchStopPlaces } from '../lib/placeSearch'
 import { placeQuery } from './addStop'
 
 const DEBOUNCE_MS = 300
@@ -14,9 +15,14 @@ const idle: PlaceSearch = { results: [], searching: false, error: null }
 
 /**
  * Place search results for `text`, fetched 300ms after it stops changing.
- * Responses for superseded queries are dropped.
+ * Suggested places in the tiles of `tilesKey` (space-separated tile keys)
+ * come first. Responses for superseded queries are dropped.
  */
-export function usePlaceSearch(text: string, focus?: LatLng): PlaceSearch {
+export function usePlaceSearch(
+  text: string,
+  focus?: LatLng,
+  tilesKey = '',
+): PlaceSearch {
   const q = placeQuery(text)
   const lat = focus?.lat
   const lng = focus?.lng
@@ -32,7 +38,8 @@ export function usePlaceSearch(text: string, focus?: LatLng): PlaceSearch {
       setState((prev) => ({ ...prev, q, searching: true, error: null }))
       const near =
         lat === undefined || lng === undefined ? undefined : { lat, lng }
-      searchPlaces(q, near).then(
+      const tiles = tilesKey === '' ? [] : tilesKey.split(' ')
+      searchStopPlaces(q, near, tiles).then(
         (results) => {
           if (active) setState({ q, results, searching: false, error: null })
         },
@@ -52,7 +59,7 @@ export function usePlaceSearch(text: string, focus?: LatLng): PlaceSearch {
       active = false
       clearTimeout(timer)
     }
-  }, [q, lat, lng])
+  }, [q, lat, lng, tilesKey])
 
   if (q === null) return idle
   // Until the debounced search starts, keep showing the last results.
