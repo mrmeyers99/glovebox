@@ -142,15 +142,32 @@ export function stopMarkers(
 
 /** Accessible name for a marker, e.g. "Day 2, stop 3: Moab" or "Day 3: Home (end)". */
 export function markerLabel(marker: StopMarker, name: string): string {
-  const where =
-    marker.stopNumber === null
-      ? `Day ${marker.dayNumber}`
-      : `Day ${marker.dayNumber}, stop ${marker.stopNumber}`
+  const where = markerWhere(marker)
   const notes = [
     marker.kind === 'waypoint' ? null : marker.kind,
     marker.skipped ? 'skipped' : null,
   ].filter(Boolean)
   return `${where}: ${name}${notes.length ? ` (${notes.join(', ')})` : ''}`
+}
+
+/** Where a marker's stop is in the trip: 'Day 2, stop 3', or 'Day 1' for a start or end. */
+export function markerWhere(
+  marker: Pick<StopMarker, 'dayNumber' | 'stopNumber'>,
+): string {
+  return marker.stopNumber === null
+    ? `Day ${marker.dayNumber}`
+    : `Day ${marker.dayNumber}, stop ${marker.stopNumber}`
+}
+
+/** E.g. 'Day 2, stop 3', 'Day 1 · Start' or 'Day 2 · Skipped'. */
+export function stopDescription(marker: StopMarker): string {
+  return [
+    markerWhere(marker),
+    marker.kind === 'start' ? 'Start' : marker.kind === 'end' ? 'End' : null,
+    marker.skipped ? 'Skipped' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /**

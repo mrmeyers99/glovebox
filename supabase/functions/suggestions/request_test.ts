@@ -1,6 +1,11 @@
 import { assertEquals, assertThrows } from '@std/assert'
 import { HttpError } from '../_shared/http.ts'
-import { isTileKey, MAX_TILES, parseSuggestionsRequest } from './request.ts'
+import {
+  isTileKey,
+  MAX_PLACE_IDS,
+  MAX_TILES,
+  parseSuggestionsRequest,
+} from './request.ts'
 
 Deno.test('isTileKey accepts keys as place_tile_key() writes them', () => {
   for (const key of ['42.5_-96.5', '0.0_0.0', '-90.0_-180.0', '89.5_179.5']) {
@@ -59,6 +64,33 @@ Deno.test('rejects invalid requests with 400', () => {
       { tiles: ['42.7_-96.5'], kind: 'attraction' },
       'Not a tile key: "42.7_-96.5"',
     ],
+  ]
+  for (const [body, message] of cases) {
+    const error = assertThrows(
+      () => parseSuggestionsRequest(body),
+      HttpError,
+      message,
+    )
+    assertEquals(error.status, 400)
+  }
+})
+
+Deno.test('parses place ids, dropping duplicates', () => {
+  assertEquals(parseSuggestionsRequest({ place_ids: [3, 1, 3] }), {
+    place_ids: [3, 1],
+  })
+  assertEquals(parseSuggestionsRequest({ place_ids: [] }), { place_ids: [] })
+})
+
+Deno.test('rejects invalid place ids with 400', () => {
+  const tooMany = Array.from({ length: MAX_PLACE_IDS + 1 }, (_, i) => i + 1)
+  const cases: [unknown, string][] = [
+    [{ place_ids: 1 }, 'place_ids must be an array'],
+    [{ place_ids: null }, 'place_ids must be an array'],
+    [{ place_ids: tooMany }, `At most ${MAX_PLACE_IDS} place ids`],
+    [{ place_ids: [1, 0] }, 'Not a place id: 0'],
+    [{ place_ids: [1.5] }, 'Not a place id: 1.5'],
+    [{ place_ids: ['1'] }, 'Not a place id: "1"'],
   ]
   for (const [body, message] of cases) {
     const error = assertThrows(

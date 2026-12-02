@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LatLng } from '../lib/corridor'
 import { parseAmenities, type Suggestion } from '../lib/suggestions'
 import { SuggestionCard } from './SuggestionCard'
-import { SuggestionMarkers } from './SuggestionMarkers'
+import { SuggestionMarkers as ControlledMarkers } from './SuggestionMarkers'
 
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 
@@ -73,6 +73,14 @@ vi.mock('react-map-gl/maplibre', () => ({
     </div>
   ),
 }))
+
+/** The markers, keeping which card is open as TripMap does. */
+function SuggestionMarkers(
+  props: Omit<ComponentProps<typeof ControlledMarkers>, 'openId' | 'onOpen'>,
+) {
+  const [openId, setOpenId] = useState<number | null>(null)
+  return <ControlledMarkers {...props} openId={openId} onOpen={setOpenId} />
+}
 
 function place(over: Partial<Suggestion> = {}): Suggestion {
   return {
@@ -288,6 +296,28 @@ describe('SuggestionMarkers in the trip', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Add to trip' }))
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
+    expect(screen.queryByRole('dialog')).toBe(null)
+  })
+
+  it('offers to remove a place in the trip, closing the card', () => {
+    const onRemove = vi.fn()
+    render(
+      <SuggestionMarkers
+        places={places}
+        lines={lines}
+        inTrip={new Set([2])}
+        onAdd={vi.fn()}
+        onRemove={onRemove}
+      />,
+    )
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Mitchell Museum (Attraction, in your trip)',
+      }),
+    )
+    expect(screen.queryByText('In your trip')).toBe(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from trip' }))
+    expect(onRemove).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }))
     expect(screen.queryByRole('dialog')).toBe(null)
   })
 })

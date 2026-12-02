@@ -92,6 +92,26 @@ export async function loadPlaces(
 }
 
 /**
+ * The places with these ids (public.places_by_id), whatever their tile's
+ * state, scored or not (an unscored place's score is 0).
+ */
+export async function loadPlacesById(
+  supabase: SupabaseClient,
+  ids: number[],
+): Promise<PlaceRow[]> {
+  if (ids.length === 0) return []
+  const { data, error } = await supabase.rpc('places_by_id', {
+    p_place_ids: ids,
+  })
+  if (error) throw error
+  return (
+    (data ?? []) as (Omit<PlaceRow, 'score'> & {
+      score: number | null
+    })[]
+  ).map((row) => ({ ...row, score: row.score ?? 0 }))
+}
+
+/**
  * Those of the 'done' `tiles` that still have unscored places of `kind`
  * (public.scoring_place_tiles): the enrichment worker hasn't got to them yet.
  */

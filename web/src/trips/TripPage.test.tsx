@@ -357,6 +357,27 @@ describe('TripPage, adding a suggested place', () => {
   })
 })
 
+describe("TripPage, a stop's card on the map", () => {
+  it('opens the stop, or asks before removing it', () => {
+    renderPage()
+    expect(mocks.mapPanel.canEdit).toBe(true)
+    const open = mocks.mapPanel.onOpenStop as (id: string) => void
+    act(() => open('s2'))
+    screen.getByRole('heading', { name: 'Edit stop on Day 1' })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    const remove = mocks.mapPanel.onRemoveStop as (id: string) => void
+    act(() => remove('s2'))
+    screen.getByRole('heading', { name: 'Delete Museum?' })
+  })
+
+  it('offers viewers no removing', () => {
+    mocks.canEdit = false
+    renderPage()
+    expect(mocks.mapPanel.canEdit).toBe(false)
+    expect(mocks.mapPanel.onRemoveStop).toBeUndefined()
+  })
+})
+
 describe('TripPage, overnight campgrounds', () => {
   it('shows a day that ends at a campground', async () => {
     mocks.stops = [diner, { ...museum, name: 'Pines', place_id: 7 }]

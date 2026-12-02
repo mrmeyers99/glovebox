@@ -92,6 +92,7 @@ const renderPanel = () =>
       summary={summary}
       selection={null}
       onSelectStop={() => {}}
+      onOpenStop={() => {}}
     />,
   )
 
@@ -137,6 +138,7 @@ describe('MapPanel suggestions', () => {
         summary={summary}
         selection={null}
         onSelectStop={() => {}}
+        onOpenStop={() => {}}
         onAddSuggestion={onAddSuggestion}
       />,
     )
@@ -242,6 +244,7 @@ describe('MapPanel suggestion filters', () => {
           summary={summary}
           selection={null}
           onSelectStop={() => {}}
+          onOpenStop={() => {}}
         />
       </AuthContext.Provider>,
     )
@@ -332,6 +335,7 @@ describe('MapPanel suggestion filters', () => {
           summary={summary}
           selection={null}
           onSelectStop={() => {}}
+          onOpenStop={() => {}}
         />
       </AuthContext.Provider>,
     )

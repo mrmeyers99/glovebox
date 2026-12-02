@@ -2,6 +2,7 @@ import { assertEquals, assertRejects } from '@std/assert'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   loadPlaces,
+  loadPlacesById,
   loadScoringTiles,
   MAX_PLACES,
   PAGE_SIZE,
@@ -163,4 +164,36 @@ Deno.test('loadScoringTiles handles no tiles, no rows and errors', async () => {
     Error,
     'nope',
   )
+})
+
+Deno.test(
+  'loadPlacesById reads the places, unscored ones scoring 0',
+  async () => {
+    const { client, calls } = fakeClient(() => ({
+      data: [
+        { id: 1, score: 2.5 },
+        { id: 2, score: null },
+      ],
+      error: null,
+    }))
+    const places = await loadPlacesById(client, [1, 2])
+    assertEquals(
+      places.map((p) => [p.id, p.score]),
+      [
+        [1, 2.5],
+        [2, 0],
+      ],
+    )
+    assertEquals(calls, [{ fn: 'places_by_id', args: { p_place_ids: [1, 2] } }])
+  },
+)
+
+Deno.test('loadPlacesById handles no ids, no rows and errors', async () => {
+  const empty = fakeClient(() => ({ data: null, error: null }))
+  assertEquals(await loadPlacesById(empty.client, []), [])
+  assertEquals(empty.calls.length, 0)
+  assertEquals(await loadPlacesById(empty.client, [1]), [])
+
+  const failing = fakeClient(() => ({ data: null, error: new Error('nope') }))
+  await assertRejects(() => loadPlacesById(failing.client, [1]), Error, 'nope')
 })

@@ -4,6 +4,7 @@ import { comparePositions, type Leg, type StopInput } from '../lib/tripMath'
 import {
   placesInTrip,
   positionBeforeStop,
+  stopForPlace,
   suggestedPlacement,
 } from './suggestionStop'
 
@@ -165,5 +166,20 @@ describe('placesInTrip', () => {
       { place_id: 7 },
     ] satisfies Pick<Stop, 'place_id'>[]
     expect([...placesInTrip(stops)].sort()).toEqual([3, 7])
+  })
+})
+
+describe('stopForPlace', () => {
+  const stops = [
+    { id: 'a', kind: 'start', place_id: 3 },
+    { id: 'b', kind: 'waypoint', place_id: 3 },
+    { id: 'c', kind: 'end', place_id: 7 },
+    { id: 'd', kind: 'waypoint', place_id: null },
+  ] satisfies Pick<Stop, 'id' | 'kind' | 'place_id'>[]
+
+  it('prefers a waypoint, then any stop from the place', () => {
+    expect(stopForPlace(stops, 3)?.id).toBe('b')
+    expect(stopForPlace(stops, 7)?.id).toBe('c')
+    expect(stopForPlace(stops, 9)).toBeUndefined()
   })
 })

@@ -368,3 +368,18 @@ export function routeDistanceLabel(km: number) {
   const miles = km / KM_PER_MILE
   return miles < 1 ? 'On the route' : `${formatMiles(miles)} from the route`
 }
+
+/**
+ * The places with these ids (such as the ones a trip's stops were added
+ * from), shaped like suggestions but unranked. Throws if the request fails.
+ */
+export async function fetchPlaces(
+  ids: readonly number[],
+): Promise<Suggestion[]> {
+  if (ids.length === 0) return []
+  const { data, error } = await supabase.functions.invoke('suggestions', {
+    body: { place_ids: ids },
+  })
+  if (error) throw error
+  return parseSuggestionsResponse(data).places
+}

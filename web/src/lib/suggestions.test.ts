@@ -8,6 +8,7 @@ const {
   MAX_TILES_PER_REQUEST,
   MAX_VISIBLE,
   categoryInfo,
+  fetchPlaces,
   fetchSuggestions,
   markerTier,
   parseSuggestion,
@@ -397,5 +398,22 @@ describe('routeDistanceLabel', () => {
     expect(routeDistanceLabel(0.5)).toBe('On the route')
     expect(routeDistanceLabel(32.2)).toBe('20 mi from the route')
     expect(routeDistanceLabel(Infinity)).toBe(null)
+  })
+})
+
+describe('fetchPlaces', () => {
+  it('asks for the places by id', async () => {
+    invoke.mockResolvedValue({ data: { places: [raw] }, error: null })
+    expect(await fetchPlaces([7])).toEqual([parseSuggestion(raw)])
+    expect(invoke).toHaveBeenCalledWith('suggestions', {
+      body: { place_ids: [7] },
+    })
+  })
+
+  it('asks for nothing without ids, and throws errors', async () => {
+    expect(await fetchPlaces([])).toEqual([])
+    expect(invoke).not.toHaveBeenCalled()
+    invoke.mockResolvedValue({ data: null, error: new Error('down') })
+    await expect(fetchPlaces([7])).rejects.toThrow('down')
   })
 })

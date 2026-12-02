@@ -4,13 +4,12 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import * as maplibregl from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 import {
   AttributionControl,
   Layer,
   Map,
-  Marker,
   NavigationControl,
   Popup,
   Source,
@@ -30,21 +29,21 @@ import {
   FIT_PADDING,
   MAP_STYLE_URL,
   OSM_ATTRIBUTION,
-  dayColor,
   dayColorExpression,
   highlightedDay,
   initialBounds,
-  markerLabel,
   routeBounds,
   routeLines,
   routeReady,
   stopMarkers,
-  type StopMarker,
   type StopSelection,
 } from './mapView'
 import { mapPoint } from './mapAdd'
 import { SuggestionMarkers } from './SuggestionMarkers'
 import { placesInTrip } from './suggestionStop'
+import { StopMarkerPin } from './StopMarkerPin'
+import { StopPopup } from './StopPopup'
+import { useMapCards } from './useMapCards'
 import { useDayPalette } from './useDayPalette'
 
 // MapLibre finds its worker next to its own module file. Vite moves that
@@ -63,6 +62,9 @@ export default function TripMap({
   suggestions,
   corridor,
   onAddSuggestion,
+  canEdit = false,
+  onOpenStop,
+  onRemoveStop,
 }: {
   days: readonly Day[]
   stops: readonly Stop[]
@@ -78,6 +80,12 @@ export default function TripMap({
   onAddStopAt?: (point: LatLng) => void
   /** Owners and editors: "Add to trip" on a suggestion's card. */
   onAddSuggestion?: (place: Suggestion) => void
+  /** Owners and editors: a stop's card offers "Edit stop", not "Details". */
+  canEdit?: boolean
+  /** Open a stop's details, from its card. */
+  onOpenStop: (stopId: string) => void
+  /** Owners and editors: "Remove from trip" on a waypoint's card. */
+  onRemoveStop?: (stopId: string) => void
 }) {
   const mapRef = useRef<MapRef>(null)
   const markers = useMemo(
@@ -93,6 +101,13 @@ export default function TripMap({
   )
   const selectedId = selection?.stopId ?? null
   const inTrip = useMemo(() => placesInTrip(stops), [stops])
+  const cards = useMapCards({
+    stops,
+    markers,
+    selectedId,
+    onSelectStop,
+    onRemoveStop,
+  })
 
   const lines = useMemo(() => routeLines(summary), [summary])
   const highlight = highlightedDay(summary, selectedId)
@@ -182,7 +197,10 @@ export default function TripMap({
         places={suggestions}
         lines={corridor}
         inTrip={inTrip}
+        openId={cards.suggestionId}
+        onOpen={cards.openSuggestion}
         onAdd={onAddSuggestion}
+        onRemove={cards.removeSuggestion}
       />
       {markers.map((marker) => (
         <StopMarkerPin
@@ -190,9 +208,18 @@ export default function TripMap({
           marker={marker}
           name={names.get(marker.stopId) ?? ''}
           selected={marker.stopId === selectedId}
-          onSelect={onSelectStop}
+          onSelect={cards.openStop}
         />
       ))}
+      {cards.stop && (
+        <StopPopup
+          {...cards.stop}
+          canEdit={canEdit}
+          onOpen={onOpenStop}
+          onRemove={onRemoveStop}
+          onClose={cards.close}
+        />
+      )}
       {dropPin.pin && onAddStopAt && (
         <Popup
           longitude={dropPin.pin.lng}
@@ -304,70 +331,4 @@ function routeCasingPaint(highlight: number | null): LinePaint {
     'line-width': routeWidth(highlight, 7, 9),
     'line-opacity': routeOpacity(highlight, 0.9),
   }
-}
-
-const StopMarkerPin = memo(function StopMarkerPin({
-  marker,
-  name,
-  selected,
-  onSelect,
-}: {
-  marker: StopMarker
-  name: string
-  selected: boolean
-  onSelect: (stopId: string) => void
-}) {
-  const label = markerLabel(marker, name)
-  return (
-    <Marker
-      longitude={marker.lng}
-      latitude={marker.lat}
-      // Above suggestions (see index.css); the selected one above its neighbours.
-      className="stop-marker-anchor"
-      style={selected ? { zIndex: 3 } : undefined}
-    >
-      {/* TODO(#15): open StopMenu on right-click / long-press once it's merged. */}
-      <button
-        type="button"
-        className="stop-marker"
-        data-kind={marker.kind}
-        data-skipped={marker.skipped || undefined}
-        aria-pressed={selected}
-        aria-label={label}
-        title={label}
-        style={
-          { '--marker-color': dayColor(marker.dayNumber) } as CSSProperties
-        }
-        onClick={() => onSelect(marker.stopId)}
-      >
-        <MarkerContent marker={marker} />
-      </button>
-    </Marker>
-  )
-})
-
-function MarkerContent({ marker }: { marker: StopMarker }) {
-  if (marker.kind === 'start') {
-    // Play triangle: where the trip begins.
-    return (
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M5 3.5v9l7.5-4.5z" fill="currentColor" />
-      </svg>
-    )
-  }
-  if (marker.kind === 'end') {
-    // Flag: where the trip ends.
-    return (
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path
-          d="M4 2.5v11.5M4 3h8l-2 3 2 3H4"
-          fill="currentColor"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
-      </svg>
-    )
-  }
-  return <span aria-hidden="true">{marker.stopNumber ?? ''}</span>
 }

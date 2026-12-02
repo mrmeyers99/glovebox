@@ -190,6 +190,11 @@ export function TripPage() {
     trip ? tripId : undefined,
     editingFocus(canEdit, stopDialogMode, tripEnd?.stop?.id),
   )
+  // "Remove from trip" on a stop's card on the map: asks first, as Delete does.
+  const removeStop = useCallback(
+    (stopId: string) => setStopDialog({ type: 'delete', stopId }),
+    [],
+  )
   const selectFromMap = useCallback(
     (stopId: string) => setSelection({ stopId, source: 'map' }),
     [],
@@ -296,6 +301,9 @@ export function TripPage() {
           onAddSuggestion={
             canEdit && days.length > 0 ? addSuggestion : undefined
           }
+          canEdit={canEdit}
+          onOpenStop={selectFromList}
+          onRemoveStop={canEdit ? removeStop : undefined}
         />
       </section>
 

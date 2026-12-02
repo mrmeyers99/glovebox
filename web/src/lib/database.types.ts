@@ -280,6 +280,14 @@ export type Database = {
           parent_wikidata_website: string | null
         })[]
       }
+      // Places by id (at most 100), with suggestion_places' columns; score is null until scored.
+      places_by_id: {
+        Args: { p_place_ids: number[] }
+        Returns: (Omit<
+          Database['public']['Functions']['suggestion_places']['Returns'][number],
+          'score'
+        > & { score: number | null })[]
+      }
       // Suggested places in the given tiles whose name contains the query, best match first.
       search_suggestion_places: {
         Args: { p_tile_keys: string[]; p_query: string; p_limit?: number }

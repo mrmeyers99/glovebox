@@ -6,6 +6,10 @@
 //   → { places: Suggestion[], pending: string[], failed: string[],
 //       scoring: string[] }
 //
+//   { place_ids: number[] (at most MAX_PLACE_IDS) } → { places: Suggestion[] }
+//   The details of those places (either kind, scored or not), shaped the same
+//   way but unranked: what the map shows for a stop added from a suggestion.
+//
 // Tiles never asked for before are queued as 'pending' (once, even when many
 // users ask at the same time). Existing tiles are left alone, so a 'done' tile
 // is never downgraded: the fill worker refreshes old 'done' tiles itself, and
@@ -22,9 +26,10 @@ import { requireUser } from '../_shared/auth.ts'
 import { handle, HttpError, json } from '../_shared/http.ts'
 import type { PlaceKind } from '../_shared/places/mod.ts'
 import { parseSuggestionsRequest } from './request.ts'
-import { rankingTiles, shapeSuggestions } from './shape.ts'
+import { rankingTiles, shapePlaces, shapeSuggestions } from './shape.ts'
 import {
   loadPlaces,
+  loadPlacesById,
   loadScoringTiles,
   type PlaceRow,
   queueTiles,
@@ -43,12 +48,14 @@ export interface Deps {
     tiles: string[],
     kind: PlaceKind,
   ) => Promise<Set<string>>
+  byId?: (supabase: SupabaseClient, ids: number[]) => Promise<PlaceRow[]>
 }
 
 export function createHandler({
   queue = (tiles) => queueTiles(adminClient(), tiles),
   load = loadPlaces,
   scoring = loadScoringTiles,
+  byId = loadPlacesById,
 }: Deps = {}) {
   return handle(async (req) => {
     const { supabase } = await requireUser(req)
@@ -61,7 +68,16 @@ export function createHandler({
     } catch {
       throw new HttpError(400, 'Body must be JSON')
     }
-    const { tiles, kind } = parseSuggestionsRequest(body)
+    const request = parseSuggestionsRequest(body)
+    if ('place_ids' in request) {
+      const places = shapePlaces(await byId(supabase, request.place_ids))
+      console.log(
+        `suggestions: ${request.place_ids.length} place ids, ` +
+          `${places.length} places`,
+      )
+      return json({ places })
+    }
+    const { tiles, kind } = request
 
     const statuses = await queue(tiles)
     // Failed tiles can have places too (RIDB's, when Overpass failed).

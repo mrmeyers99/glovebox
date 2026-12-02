@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { SourceLinks } from './SourceLinks'
 import { distanceFromRoute, type LatLng } from '../lib/corridor'
 import {
@@ -13,6 +14,7 @@ export function SuggestionCard({
   lines,
   inTrip,
   onAdd,
+  onRemove,
 }: {
   place: Suggestion
   /** Route lines, for the distance from the route. */
@@ -21,14 +23,53 @@ export function SuggestionCard({
   inTrip: boolean
   /** Owners and editors: add the place to the trip as a stop. */
   onAdd?: (place: Suggestion) => void
+  /** Owners and editors: remove the stop added from the place. */
+  onRemove?: (place: Suggestion) => void
 }) {
-  const { label, icon } = categoryInfo(place.category)
   const distance = routeDistanceLabel(
     distanceFromRoute([place.lat, place.lng], lines),
   )
-  const { image } = place
   return (
     <article className="suggestion-card" aria-label={place.name}>
+      <PlaceInfo place={place} meta={distance} />
+      {inTrip ? (
+        onRemove ? (
+          <button type="button" onClick={() => onRemove(place)}>
+            Remove from trip
+          </button>
+        ) : (
+          <p className="suggestion-in-trip">In your trip</p>
+        )
+      ) : (
+        onAdd && (
+          <button type="button" onClick={() => onAdd(place)}>
+            Add to trip
+          </button>
+        )
+      )}
+    </article>
+  )
+}
+
+/**
+ * A place's photo, name, category, details and links: the body of a
+ * suggestion's card, and of a stop's when the stop was added from a place.
+ */
+export function PlaceInfo({
+  place,
+  name = place.name,
+  meta,
+}: {
+  place: Suggestion
+  /** The heading, if not the place's name (a stop's own name). */
+  name?: string
+  /** Shown after the category, e.g. the distance from the route. */
+  meta?: ReactNode
+}) {
+  const { label, icon } = categoryInfo(place.category)
+  const { image } = place
+  return (
+    <>
       {image && (
         <figure>
           <img src={image.thumbnail_url} alt="" loading="lazy" />
@@ -42,22 +83,13 @@ export function SuggestionCard({
           </figcaption>
         </figure>
       )}
-      <h3>{place.name}</h3>
+      <h3>{name}</h3>
       <p className="suggestion-meta">
         <span aria-hidden="true">{icon}</span> {label}
-        {distance && <> · {distance}</>}
+        {meta && <> · {meta}</>}
       </p>
       {place.kind === 'campground' && <CampgroundDetails place={place} />}
       <SourceLinks place={place} />
-      {inTrip ? (
-        <p className="suggestion-in-trip">In your trip</p>
-      ) : (
-        onAdd && (
-          <button type="button" onClick={() => onAdd(place)}>
-            Add to trip
-          </button>
-        )
-      )}
-    </article>
+    </>
   )
 }
