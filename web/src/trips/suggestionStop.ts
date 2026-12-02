@@ -86,3 +86,15 @@ export function placesInTrip(
   for (const stop of stops) if (stop.place_id != null) ids.add(stop.place_id)
   return ids
 }
+
+/**
+ * The stop added from place `placeId`: a waypoint if there is one (those can
+ * be removed), else a start or end stop. Undefined if none.
+ */
+export function stopForPlace<S extends Pick<Stop, 'kind' | 'place_id'>>(
+  stops: readonly S[],
+  placeId: number,
+): S | undefined {
+  const fromPlace = stops.filter((s) => s.place_id === placeId)
+  return fromPlace.find((s) => s.kind === 'waypoint') ?? fromPlace[0]
+}

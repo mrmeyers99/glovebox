@@ -625,6 +625,25 @@ begin
       from public.search_suggestion_places(array['43.5_-98.5'], 'n p')) =
     array['Campground at Corn Palace', 'Corn Palace'],
     'search_suggestion_places matches inside names';
+  -- places_by_id: any place by id, scored or not, filled tile or not.
+  assert (select array_agg(name)
+      from public.places_by_id(array(select id from public.places
+        where source_id in ('node/3', 'way/1', 'node/4')))) =
+    array['Corn Palace', 'Matugani', 'Campground at Corn Palace'],
+    'places_by_id returns the places asked for, by id, even unscored ones in unfilled tiles';
+  select * into strict v_row
+    from public.places_by_id(array(select id from public.places where source_id = 'node/3'));
+  assert v_row.score is null and v_row.parent_name = 'Lost Island Theme Park'
+      and v_row.parent_score = 1 and v_row.tile_key = '42.0_-92.5'
+      and abs(v_row.lat - 42.4420) < 1e-9 and abs(v_row.lng - -92.4070) < 1e-9,
+    'places_by_id returns the parent''s name and score, and lat/lng';
+  select * into strict v_row
+    from public.places_by_id(array(select id from public.places where source_id = 'node/4'));
+  assert v_row.parent_website_tags = '{"website": "https://cornpalace.com"}'
+      and v_row.parent_wikidata_website = 'https://cornpalace.org',
+    'places_by_id returns the parent''s websites';
+  assert not exists (select 1 from public.places_by_id(array[-1]::bigint[])),
+    'places_by_id skips ids that are not places';
   assert not exists (select 1
       from public.scoring_place_tiles(array['43.5_-98.5', '42.0_-92.5'], 'attraction')),
     'scoring_place_tiles: a done tile with every place scored, and a tile not done, are not scoring';
@@ -674,6 +693,11 @@ end $$;
 do $$ begin
   perform public.search_suggestion_places(array['43.5_-98.5'], 'corn');
   assert false, 'anon cannot call search_suggestion_places';
+exception when insufficient_privilege then null;
+end $$;
+do $$ begin
+  perform public.places_by_id(array[1]::bigint[]);
+  assert false, 'anon cannot call places_by_id';
 exception when insufficient_privilege then null;
 end $$;
 do $$ begin

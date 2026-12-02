@@ -56,6 +56,10 @@ function setup(
         new Set(scoringTiles.filter((key) => keys.includes(key))),
       )
     },
+    byId(supabase, ids) {
+      loads.push({ supabase, tiles: [], kind: `ids:${ids.join(',')}` })
+      return Promise.resolve(rows.filter((r) => ids.includes(r.id)))
+    },
   })
   return { handler, table, loads }
 }
@@ -191,4 +195,38 @@ Deno.test('the deployed handler answers an empty request', async () => {
     status: 200,
     body: { places: [], pending: [], failed: [], scoring: [] },
   })
+})
+
+Deno.test(
+  'answers place ids with those places, unranked, without queueing tiles',
+  async () => {
+    const camp: PlaceRow = {
+      ...corn,
+      id: 2,
+      kind: 'campground',
+      category: 'tourism=camp_site',
+      tile_key: B,
+    }
+    const { handler, table, loads } = setup({}, [corn, camp])
+    const res = await post(handler, { place_ids: [2, 1, 2, 9] })
+    assertEquals(res.status, 200)
+    assertEquals(
+      res.body.places.map((p: { id: number; percentile: number }) => [
+        p.id,
+        p.percentile,
+      ]),
+      [
+        [1, 0],
+        [2, 0],
+      ],
+    )
+    assertEquals(Object.keys(res.body), ['places'])
+    assertEquals(loads[0].kind, 'ids:2,1,9')
+    assertEquals(table.size, 0)
+  },
+)
+
+Deno.test('the deployed handler answers no place ids', async () => {
+  const res = await post(defaultHandler, { place_ids: [] })
+  assertEquals(res, { status: 200, body: { places: [] } })
 })

@@ -17,6 +17,15 @@ export interface SuggestionsRequest {
   kind: PlaceKind
 }
 
+/** The most places one place details request may ask for. */
+export const MAX_PLACE_IDS = 100
+
+/** Details of particular places, such as the ones a trip's stops came from. */
+export interface PlaceDetailsRequest {
+  /** Unique place ids, in input order. */
+  place_ids: number[]
+}
+
 /**
  * Whether `key` is a tile key exactly as public.place_tile_key() writes it:
  * '<lat>_<lng>' of a tile's south-west corner, e.g. '42.5_-96.5'.
@@ -36,12 +45,18 @@ export function isTileKey(key: unknown): key is string {
   )
 }
 
-/** Parses `{ tiles: string[], kind }`; throws HttpError(400) if invalid. */
-export function parseSuggestionsRequest(body: unknown): SuggestionsRequest {
+/**
+ * Parses `{ tiles: string[], kind }`, or `{ place_ids: number[] }` for the
+ * details of those places; throws HttpError(400) if invalid.
+ */
+export function parseSuggestionsRequest(
+  body: unknown,
+): SuggestionsRequest | PlaceDetailsRequest {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     throw new HttpError(400, 'Body must be an object')
   }
-  const { tiles, kind } = body as Record<string, unknown>
+  const { tiles, kind, place_ids: placeIds } = body as Record<string, unknown>
+  if (placeIds !== undefined) return parsePlaceIds(placeIds)
   if (!KINDS.includes(kind as PlaceKind)) {
     throw new HttpError(400, `kind must be one of: ${KINDS.join(', ')}`)
   }
@@ -56,4 +71,18 @@ export function parseSuggestionsRequest(body: unknown): SuggestionsRequest {
     throw new HttpError(400, `Not a tile key: ${JSON.stringify(bad)}`)
   }
   return { tiles: [...new Set(tiles as string[])], kind: kind as PlaceKind }
+}
+
+function parsePlaceIds(ids: unknown): PlaceDetailsRequest {
+  if (!Array.isArray(ids)) {
+    throw new HttpError(400, 'place_ids must be an array of place ids')
+  }
+  if (ids.length > MAX_PLACE_IDS) {
+    throw new HttpError(400, `At most ${MAX_PLACE_IDS} place ids per request`)
+  }
+  const bad = ids.find((id) => !Number.isSafeInteger(id) || id <= 0)
+  if (bad !== undefined) {
+    throw new HttpError(400, `Not a place id: ${JSON.stringify(bad)}`)
+  }
+  return { place_ids: [...new Set(ids as number[])] }
 }

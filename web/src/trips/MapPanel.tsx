@@ -33,6 +33,9 @@ export function MapPanel({
   onSelectStop,
   onAddStopAt,
   onAddSuggestion,
+  canEdit = false,
+  onOpenStop,
+  onRemoveStop,
 }: {
   days: readonly Day[]
   stops: readonly Stop[]
@@ -44,6 +47,12 @@ export function MapPanel({
   onAddStopAt?: (point: LatLng) => void
   /** Owners and editors: add a suggested place as a stop. */
   onAddSuggestion?: (place: Suggestion) => void
+  /** Owners and editors: a stop's card on the map offers "Edit stop". */
+  canEdit?: boolean
+  /** Open a stop's details, from its card on the map. */
+  onOpenStop: (stopId: string) => void
+  /** Owners and editors: remove a waypoint, from its card on the map. */
+  onRemoveStop?: (stopId: string) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const hasSize = useHasSize(ref)
@@ -74,6 +83,9 @@ export function MapPanel({
             onSelectStop={onSelectStop}
             onAddStopAt={onAddStopAt}
             onAddSuggestion={onAddSuggestion}
+            canEdit={canEdit}
+            onOpenStop={onOpenStop}
+            onRemoveStop={onRemoveStop}
             suggestions={shown}
             corridor={lines}
           />

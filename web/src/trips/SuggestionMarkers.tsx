@@ -48,22 +48,30 @@ export function SuggestionMarkers({
   places,
   lines,
   inTrip,
+  openId,
+  onOpen,
   onAdd,
+  onRemove,
 }: {
   /** Best first, from useSuggestions. */
   places: readonly Suggestion[]
   lines: LatLng[][]
   /** Ids of the places the trip's stops were added from. */
   inTrip: ReadonlySet<number>
+  /** The place whose card is open, if any. */
+  openId: number | null
+  /** Open a place's card, or close it (null). */
+  onOpen: (id: number | null) => void
   /** Owners and editors: add a place to the trip as a stop. */
   onAdd?: (place: Suggestion) => void
+  /** Owners and editors: remove the stop added from a place. */
+  onRemove?: (place: Suggestion) => void
 }) {
   const { zoom, bounds } = useMapView()
   const visible = useMemo(
     () => visibleSuggestions(places, zoom, bounds),
     [places, zoom, bounds],
   )
-  const [openId, setOpenId] = useState<number | null>(null)
   // The open card stays even if its marker is thinned out by zooming.
   const open = places.find((place) => place.id === openId) ?? null
 
@@ -75,7 +83,7 @@ export function SuggestionMarkers({
           place={place}
           selected={place.id === openId}
           inTrip={inTrip.has(place.id)}
-          onSelect={setOpenId}
+          onSelect={onOpen}
         />
       ))}
       {open && (
@@ -86,7 +94,7 @@ export function SuggestionMarkers({
           offset={18}
           maxWidth="18rem"
           className="suggestion-popup"
-          onClose={() => setOpenId(null)}
+          onClose={() => onOpen(null)}
         >
           <SuggestionCard
             place={open}
@@ -95,8 +103,15 @@ export function SuggestionMarkers({
             onAdd={
               onAdd &&
               ((place) => {
-                setOpenId(null)
+                onOpen(null)
                 onAdd(place)
+              })
+            }
+            onRemove={
+              onRemove &&
+              ((place) => {
+                onOpen(null)
+                onRemove(place)
               })
             }
           />

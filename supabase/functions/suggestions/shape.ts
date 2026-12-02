@@ -154,6 +154,14 @@ export function shapeSuggestions(
   return { places, pending, failed, scoring }
 }
 
+/**
+ * Places looked up by id, such as the ones a trip's stops came from, shaped
+ * like suggestions. They aren't ranked: each one's percentile is 0.
+ */
+export function shapePlaces(rows: readonly PlaceRow[]): Suggestion[] {
+  return rows.map((row) => toSuggestion(row, 0))
+}
+
 function toSuggestion(row: PlaceRow, percentile: number): Suggestion {
   const tags = row.tags ?? {}
   return {

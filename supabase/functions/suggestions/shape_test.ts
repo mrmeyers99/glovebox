@@ -12,6 +12,7 @@ import {
   placeWebsite,
   rankingTiles,
   ridbDetails,
+  shapePlaces,
   shapeSuggestions,
   wikipediaUrl,
 } from './shape.ts'
@@ -557,4 +558,17 @@ Deno.test('campgrounds are ranked by their park', () => {
   )
   // The park itself isn't among the campground rows, so nothing hides them.
   assertEquals(places.length, 2)
+})
+
+Deno.test('shapePlaces shapes every place, unranked, in order', () => {
+  const park = row({ id: 900, tile_key: FAR, score: 9 })
+  const ride = row({ id: 901, parent_place_id: 900, parent_name: 'The Park' })
+  const places = shapePlaces([ride, park])
+  assertEquals(
+    places.map((p) => [p.id, p.percentile, p.parent_name]),
+    [
+      [901, 0, 'The Park'],
+      [900, 0, null],
+    ],
+  )
 })
