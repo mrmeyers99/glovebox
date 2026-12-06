@@ -23,7 +23,7 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: 3.4.0
+          version: 3.5.0
 
       # Deploys every function in supabase/functions with its settings from
       # supabase/config.jsonc. --use-api bundles on Supabase's side (no Docker).
