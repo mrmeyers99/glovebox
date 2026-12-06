@@ -32,7 +32,7 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: 3.4.0
+          version: 3.5.0
 
       - name: Link project
         run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
